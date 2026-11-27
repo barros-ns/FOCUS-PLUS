@@ -147,6 +147,7 @@
             <input id="aceitar-termos" class="form-check-input" type="checkbox" required>
             <label for="aceitar-termos" class="form-check-label">Li e concordo com o uso da câmera para o monitoramento das sessões</label>
           </div>
+          <p id="status-termos" class="small" role="status"></p>
           <button class="btn login-entrar rounded-pill w-100" type="submit">Aceitar e continuar</button>
         </form>
       </section>
@@ -192,27 +193,40 @@
         <h1 id="titulo-teste-camera" class="h2 text-center mb-3" tabindex="-1">Prévia da câmera</h1>
         <p class="text-center mb-4">Posicione-se de maneira confortável diante da câmera</p>
 
-        <div id="previa-camera" class="previa-camera rounded-4 mb-4">
-          <p class="mb-0">Prévia indisponível nesta demonstração</p>
+        <div id="previa-camera" class="previa-camera camera-preview rounded-4 mb-3">
+          <div id="quadro-teste-camera" class="camera-quadro" hidden><video id="video-teste-camera" class="camera-video" autoplay muted playsinline aria-label="Prévia ao vivo da câmera" hidden></video>
+            <canvas id="pontos-teste-camera" class="camera-pontos" aria-hidden="true" hidden></canvas>
+          </div>
+          <p id="placeholder-teste-camera" class="mb-0 p-4">A câmera está desligada.</p>
         </div>
+        <p id="deteccao-teste-camera" class="small text-center" role="status">Detecção facial inativa</p>
+        <label for="dispositivo-teste-camera" class="form-label">Câmera</label>
+        <select id="dispositivo-teste-camera" class="form-select mb-3"><option value="">Câmera padrão do dispositivo</option></select>
+        <div class="d-flex flex-wrap justify-content-center gap-2 mb-3">
+          <button id="ativar-teste-camera" class="btn login-entrar rounded-pill" type="button">Ativar câmera</button>
+          <button id="desligar-teste-camera" class="btn paciente-controle rounded-pill" type="button" disabled>Desligar câmera</button>
+        </div>
+        <p id="status-teste-camera" class="small text-center" role="status"></p>
+        <p class="small">Confira os itens abaixo na prévia e marque as confirmações. A verificação é manual nesta etapa. O vídeo fica neste dispositivo, sem gravação ou envio de imagens.</p>
 
         <ul class="list-group mb-4" id="verificacoes-camera" aria-label="Verificações da câmera">
           <li class="list-group-item d-flex justify-content-between align-items-center gap-2" data-verificacao="rosto">
-            <span>Rosto visível</span><span class="badge text-bg-light">Pendente</span>
+            <label class="d-flex gap-2 align-items-center mb-0"><input type="checkbox" class="form-check-input mt-0" data-confirmar-camera="rosto" disabled><span>Meu rosto está visível</span></label><span class="badge text-bg-light">Manual</span>
           </li>
           <li class="list-group-item d-flex justify-content-between align-items-center gap-2" data-verificacao="iluminacao">
-            <span>Iluminação suficiente</span><span class="badge text-bg-light">Pendente</span>
+            <label class="d-flex gap-2 align-items-center mb-0"><input type="checkbox" class="form-check-input mt-0" data-confirmar-camera="iluminacao" disabled><span>A iluminação está suficiente</span></label><span class="badge text-bg-light">Manual</span>
           </li>
           <li class="list-group-item d-flex justify-content-between align-items-center gap-2" data-verificacao="enquadramento">
-            <span>Enquadramento adequado</span><span class="badge text-bg-light">Pendente</span>
+            <label class="d-flex gap-2 align-items-center mb-0"><input type="checkbox" class="form-check-input mt-0" data-confirmar-camera="enquadramento" disabled><span>Estou bem enquadrado na câmera</span></label><span class="badge text-bg-light">Manual</span>
           </li>
           <li class="list-group-item d-flex justify-content-between align-items-center gap-2" data-verificacao="camera">
             <span>Câmera funcionando</span><span class="badge text-bg-light">Pendente</span>
           </li>
         </ul>
 
-        <p class="text-center" role="status"><strong id="camera-pronta" hidden>✓ Tudo pronto!</strong></p>
-        <button id="continuar-teste-camera" class="btn login-entrar rounded-pill d-block mx-auto px-5" type="button">Continuar</button>
+        <p class="text-center" role="status"><strong id="camera-pronta" hidden>✓ Câmera funcionando e conferência manual concluída!</strong></p>
+        <button id="continuar-teste-camera" class="btn login-entrar rounded-pill d-block mx-auto px-5" type="button" disabled>Continuar</button>
+        <button id="pular-teste-camera" class="btn login-link d-block mx-auto mt-3" type="button">Configurar câmera depois</button>
       </section>
 
 
@@ -234,6 +248,7 @@
               <label class="btn btn-outline-success rounded-3 text-start py-2" for="tres-ou-mais-telas">Três ou mais telas</label>
             </div>
           </fieldset>
+          <p id="status-configuracao-inicial" class="small" role="status"></p>
           <p id="ajuda-configuracao-telas" class="small mt-3 mb-4">Essa informação ajuda a contextualizar mudanças na direção visual durante a sessão.</p>
           <button class="btn login-entrar rounded-pill w-100" type="submit">Continuar</button>
         </form>
@@ -280,6 +295,7 @@
               <button class="dropdown-item" type="button" data-destino-paciente="titulo-configuracoes-paciente"><img class="menu-icone" src="/src/img/settings.svg" alt=""><span>Configurações</span></button>
             </nav>
             <button id="sair-paciente" class="btn paciente-controle paciente-sair" type="button"><img class="menu-icone" src="/src/img/logout.svg" alt=""><span>Sair</span></button>
+            <p id="status-saida-paciente" class="small m-3" role="status"></p>
           </div>
         </dialog>
 
@@ -287,7 +303,7 @@
         <!-- Página inicial do paciente: sessão, histórico e profissional vinculado -->
         <div id="inicio-paciente">
         <header class="mb-4">
-          <h1 id="titulo-acesso-paciente" class="display-5 mb-2" tabindex="-1">Olá, Maria</h1>
+          <h1 id="titulo-acesso-paciente" class="display-5 mb-2" tabindex="-1">Olá</h1>
           <p class="mb-0">Como você está hoje?</p>
         </header>
 
@@ -301,9 +317,9 @@
           <div class="col-12 col-sm-6">
             <article class="paciente-card h-100">
               <h2 class="h5">Última sessão</h2>
-              <p class="mb-1">Hoje, 09:30</p>
-              <p class="mb-3">Duração: 2h30min</p>
-              <span class="paciente-status rounded-pill px-3 py-1">Registro completo</span>
+              <p id="ultima-sessao-data" class="mb-1" role="status">Nenhuma sessão finalizada.</p>
+              <p id="ultima-sessao-duracao" class="mb-3"></p>
+              <span id="ultima-sessao-status" class="paciente-status rounded-pill px-3 py-1" hidden></span>
             </article>
           </div>
           <div class="col-12 col-sm-6">
@@ -317,12 +333,20 @@
               <span class="perfil-icone flex-shrink-0"><img src="/src/img/person.svg" width="24" height="24" alt=""></span>
               <div>
                 <h2 class="h5 mb-1">Profissional vinculado</h2>
-                <p class="mb-0">Dra. Aline Martins</p>
+                <p class="mb-0" data-profissional-vinculado>Nenhum profissional vinculado</p>
               </div>
             </article>
           </div>
         </div>
 
+          <article class="paciente-card mt-3">
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+              <h2 class="h5 mb-0">Solicitações de vínculo</h2>
+              <button id="atualizar-vinculos-paciente" class="btn paciente-controle rounded-pill" type="button">Atualizar</button>
+            </div>
+            <p id="status-vinculos-paciente" class="small" role="status"></p>
+            <div id="lista-vinculos-paciente"></div>
+          </article>
         </div>
         <!-- Preferências de aparência e uso do perfil paciente -->
         <section id="configuracoes-paciente" aria-labelledby="titulo-configuracoes-paciente" hidden>
@@ -357,9 +381,11 @@
                 <option value="3+">Três ou mais telas</option>
               </select>
               <label class="form-label" for="camera-configuracoes-paciente">Câmera preferida</label>
-              <select id="camera-configuracoes-paciente" class="form-select mb-3" disabled>
-                <option>Disponível ao conectar a câmera</option>
+              <select id="camera-configuracoes-paciente" class="form-select mb-2">
+                <option value="">Câmera padrão do dispositivo</option>
               </select>
+              <button id="testar-camera-configuracoes" class="btn paciente-controle rounded-pill mb-2" type="button">Testar câmera</button>
+              <p class="small">A câmera escolhida vale para esta visita. Ative a prévia para listar os dispositivos disponíveis.</p>
               <label class="form-check mb-0">
                 <input name="lembretes" class="form-check-input" type="checkbox" checked>
                 <span class="form-check-label">Lembretes de check-in durante a sessão</span>
@@ -387,7 +413,7 @@
                 <div class="conta-avatar mx-auto mb-3">
                   <img id="foto-conta-paciente" src="/src/img/person.svg" alt="">
                 </div>
-                <p id="nome-avatar-paciente" class="h5 mb-3">Maria</p>
+                <p id="nome-avatar-paciente" class="h5 mb-3">Minha conta</p>
                 <button id="alterar-foto-paciente" class="btn paciente-controle rounded-pill" type="button">Alterar foto</button>
                 <input id="arquivo-foto-paciente" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Escolher foto de perfil" hidden>
                 <p id="status-foto-paciente" class="small mt-2 mb-0" role="status"></p>
@@ -399,39 +425,40 @@
                 <h2 class="h5 mb-3">Informações pessoais</h2>
                 <dl id="dados-conta-paciente" class="conta-dados mb-0">
                   <dt>Nome completo</dt>
-                  <dd data-campo-conta="nome">Maria</dd>
+                  <dd data-campo-conta="nome">Não informado</dd>
                   <dt>E-mail</dt>
-                  <dd data-campo-conta="email">maria@example.com</dd>
+                  <dd data-campo-conta="email">Não informado</dd>
                   <dt>Telefone</dt>
                   <dd data-campo-conta="telefone">Não informado</dd>
                   <dt>Data de nascimento</dt>
                   <dd data-campo-conta="nascimento">Não informada</dd>
                   <dt>Profissional vinculado</dt>
-                  <dd>Dra. Aline Martins</dd>
+                  <dd data-profissional-vinculado>Nenhum profissional vinculado</dd>
                 </dl>
                 <form id="form-editar-conta" hidden>
                   <div class="mb-3">
                     <label for="editar-conta-nome" class="form-label">Nome completo</label>
-                    <input id="editar-conta-nome" name="nome" class="form-control" autocomplete="name" value="Maria" required>
+                    <input id="editar-conta-nome" name="nome" class="form-control" autocomplete="name" maxlength="150" required>
                   </div>
                   <div class="mb-3">
                     <label for="editar-conta-email" class="form-label">E-mail</label>
-                    <input id="editar-conta-email" name="email" class="form-control" type="email" autocomplete="email" value="maria@example.com" required>
+                    <input id="editar-conta-email" name="email" class="form-control" type="email" autocomplete="email" required>
                   </div>
                   <div class="mb-3">
                     <label for="editar-conta-telefone" class="form-label">Telefone</label>
-                    <input id="editar-conta-telefone" name="telefone" class="form-control" type="tel" autocomplete="tel">
+                    <input id="editar-conta-telefone" name="telefone" class="form-control" type="tel" autocomplete="tel" maxlength="30">
                   </div>
                   <div class="mb-3">
                     <label for="editar-conta-nascimento" class="form-label">Data de nascimento</label>
                     <input id="editar-conta-nascimento" name="nascimento" class="form-control" type="date" autocomplete="bday">
                   </div>
-                  <p class="mb-3">Profissional vinculado<br>Dra. Aline Martins</p>
+                  <p class="mb-3">Profissional vinculado<br><span data-profissional-vinculado>Nenhum profissional vinculado</span></p>
                   <div class="d-flex flex-wrap justify-content-end gap-2">
                     <button id="cancelar-edicao-conta" class="btn paciente-controle rounded-pill" type="button">Cancelar</button>
                     <button class="btn login-entrar rounded-pill px-4" type="submit">Salvar</button>
                   </div>
                 </form>
+                <p id="email-pendente-conta" class="small mt-3 mb-0" role="status"></p>
                 <p id="status-edicao-conta" class="small mt-3 mb-0 login-status" role="status"></p>
               </article>
             </div>
@@ -652,7 +679,7 @@
         <section id="sessao-paciente" class="paciente-card" aria-labelledby="titulo-sessao" hidden>
           <header class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h1 id="titulo-sessao" class="h4 mb-0" tabindex="-1">Sessão 01</h1>
-            <span class="paciente-status rounded-pill px-3 py-1">Câmera inativa</span>
+            <span id="estado-camera-sessao" class="paciente-status rounded-pill px-3 py-1" role="status">Câmera inativa</span>
           </header>
 
           <div class="text-center py-4 py-sm-5">
@@ -660,9 +687,17 @@
             <p id="tempo-sessao" class="sessao-tempo mb-0" role="timer" aria-label="Tempo da sessão">00:00:00</p>
           </div>
 
+          <div class="camera-preview camera-preview-sessao rounded-4 mx-auto mb-3">
+            <div id="quadro-sessao-camera" class="camera-quadro" hidden><video id="video-sessao-camera" class="camera-video" autoplay muted playsinline aria-label="Prévia ao vivo durante a sessão" hidden></video>
+            <canvas id="pontos-sessao-camera" class="camera-pontos" aria-hidden="true" hidden></canvas>
+          </div>
+            <p id="placeholder-sessao-camera" class="small p-3 mb-0">A câmera será ativada ao iniciar ou retomar.</p>
+          </div>
+          <p id="deteccao-sessao-camera" class="small text-center" role="status">Detecção facial inativa</p>
+          <p class="small text-center">Vídeo e pontos faciais processados neste dispositivo, sem envio de imagens. Indicadores de olhar ainda não são calculados.</p>
           <div class="sessao-qualidade rounded-3 p-3 mb-4">
             <span>Qualidade da captura</span>
-            <strong id="qualidade-captura">Indisponível</strong>
+            <strong id="qualidade-captura">Ainda não avaliada</strong>
           </div>
 
           <!-- Indicadores complementares calculados apenas durante observação válida -->
@@ -681,7 +716,7 @@
             <p class="small mt-3 mb-1">Tempo observado: <strong data-indicador-tempo>Não medido</strong></p>
             <p class="small mb-0">O percentual considera o tempo com observação válida. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
           </div>
-          <p id="estado-sessao" class="small text-center" role="status">Pronta para iniciar. A câmera ainda não está integrada.</p>
+          <p id="estado-sessao" class="small text-center" role="status">Pronta para iniciar. A câmera será ativada ao começar o monitoramento.</p>
           <div class="d-grid d-sm-flex justify-content-sm-center gap-2">
             <button id="alternar-sessao" class="btn login-entrar rounded-pill px-4" type="button">Iniciar monitoramento</button>
             <button id="finalizar-sessao" class="btn paciente-controle rounded-pill px-4" type="button" disabled>Finalizar sessão</button>
@@ -782,9 +817,13 @@
               <button class="dropdown-item" type="button" id="abrir-configuracoes-profissional"><img class="menu-icone" src="/src/img/settings.svg" alt=""><span>Configurações</span></button>
             </nav>
             <button id="sair-profissional" class="btn paciente-controle paciente-sair" type="button"><img class="menu-icone" src="/src/img/logout.svg" alt=""><span>Sair</span></button>
+            <p id="status-saida-profissional" class="small m-3" role="status"></p>
           </div>
         </dialog>
         <div id="dashboard-profissional">
+          <p class="small text-body-secondary">Pacientes e sessões são carregados da sua conta. A edição do protocolo e as anotações ainda ficam salvas apenas nesta visita.</p>
+          <button id="atualizar-dashboard-profissional" class="btn paciente-controle rounded-pill mb-2" type="button">Atualizar dados</button>
+          <p id="status-dashboard-profissional" class="small" role="status"></p>
         <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
           <h1 id="titulo-dashboard-profissional" class="h2 mb-0" tabindex="-1">Dashboard</h1>
           <details id="gerenciar-pacientes" class="gerenciar-pacientes">
@@ -1189,7 +1228,7 @@
                 <div class="conta-avatar mx-auto mb-3">
                   <img id="foto-conta-profissional" src="/src/img/person.svg" alt="">
                 </div>
-                <p id="nome-avatar-profissional" class="h5 mb-3">Aline Martins</p>
+                <p id="nome-avatar-profissional" class="h5 mb-3">Minha conta</p>
                 <button id="alterar-foto-profissional" class="btn paciente-controle rounded-pill" type="button">Alterar foto</button>
                 <input id="arquivo-foto-profissional" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Escolher foto de perfil" hidden>
                 <p id="status-foto-profissional" class="small mt-2 mb-0" role="status"></p>
@@ -1199,18 +1238,18 @@
               <article class="paciente-card h-100">
                 <h2 class="h5 mb-3">Informações pessoais</h2>
                 <dl id="dados-conta-profissional" class="conta-dados mb-0">
-                  <dt>Nome completo</dt><dd data-campo-profissional="nome">Aline Martins</dd>
-                  <dt>E-mail</dt><dd data-campo-profissional="email">aline@example.com</dd>
+                  <dt>Nome completo</dt><dd data-campo-profissional="nome">Não informado</dd>
+                  <dt>E-mail</dt><dd data-campo-profissional="email">Não informado</dd>
                   <dt>Telefone</dt><dd data-campo-profissional="telefone">Não informado</dd>
-                  <dt>Profissão</dt><dd data-campo-profissional="profissao">Não informada</dd>
+                  <dt>Profissão</dt><dd data-campo-profissional="profissao">Não informado</dd>
                   <dt>Registro Profissional</dt><dd data-campo-profissional="registro">Não informado</dd>
                 </dl>
                 <form id="form-conta-profissional" hidden>
                   <label class="form-label d-block">Nome completo
-                    <input class="form-control mt-1" name="nome" autocomplete="name" value="Aline Martins" required>
+                    <input class="form-control mt-1" name="nome" autocomplete="name" required>
                   </label>
                   <label class="form-label d-block">E-mail
-                    <input class="form-control mt-1" name="email" type="email" autocomplete="email" value="aline@example.com" required>
+                    <input class="form-control mt-1" name="email" type="email" autocomplete="email" required>
                   </label>
                   <label class="form-label d-block">Telefone
                     <input class="form-control mt-1" name="telefone" type="tel" autocomplete="tel">
@@ -1229,6 +1268,7 @@
                     <button class="btn login-entrar rounded-pill px-4" type="submit">Salvar</button>
                   </div>
                 </form>
+                <p id="email-pendente-profissional" class="small mt-3 mb-0" role="status"></p>
                 <p id="status-conta-profissional" class="small mt-3 mb-0 login-status" role="status"></p>
               </article>
             </div>
@@ -1313,21 +1353,20 @@
       </div>
       <h1 id="titulo-adicionar-paciente" class="h3">Adicionar paciente</h1>
       <form id="form-adicionar-paciente">
+        <p class="small">Informe o e-mail de um paciente já cadastrado no FOCUS+. Ele precisará aceitar o vínculo antes de você acessar suas sessões.</p>
         <label class="form-label d-block">Nome completo
           <input id="nome-adicionar-paciente" name="nome" class="form-control mt-1" autocomplete="name" required>
         </label>
         <label class="form-label d-block mb-4">E-mail
           <input id="email-adicionar-paciente" name="email" class="form-control mt-1" type="email" autocomplete="email" required>
         </label>
-        <button class="btn login-entrar rounded-pill w-100" type="submit">Gerar senha de entrada</button>
+        <button class="btn login-entrar rounded-pill w-100" type="submit">Solicitar vínculo</button>
       </form>
       <section id="resultado-adicionar-paciente" aria-labelledby="titulo-resultado-paciente" hidden>
-        <h2 id="titulo-resultado-paciente" class="h5" tabindex="-1">Solicitação preparada</h2>
+        <h2 id="titulo-resultado-paciente" class="h5" tabindex="-1">Solicitação registrada</h2>
         <p id="resumo-adicionar-paciente" class="relatorio-anotacao"></p>
-        <label for="senha-entrada-paciente" class="form-label">Senha temporária de entrada</label>
-        <input id="senha-entrada-paciente" class="form-control mb-2" type="text" readonly autocomplete="off" spellcheck="false">
-        <button id="copiar-senha-paciente" class="btn btn-outline-secondary rounded-pill mb-3" type="button">Copiar senha</button>
-        <p class="small">Esta é uma demonstração. A criação da conta e o envio do acesso por e-mail serão integrados à autenticação.</p>
+
+
         <button id="concluir-adicionar-paciente" class="btn login-entrar rounded-pill w-100" type="button">Concluir</button>
       </section>
       <p id="status-adicionar-paciente" class="small mt-3 mb-0" role="status"></p>
@@ -1339,7 +1378,8 @@
       <p id="descricao-dialog-privacidade"></p>
       <div class="d-flex flex-wrap justify-content-end gap-2">
         <button id="cancelar-privacidade" class="btn btn-outline-secondary rounded-pill" type="button" autofocus>Cancelar</button>
-        <button id="confirmar-privacidade" class="btn login-entrar rounded-pill" type="button">Confirmar</button>
+        <p id="status-confirmacao-privacidade" class="small" role="status"></p>
+      <button id="confirmar-privacidade" class="btn login-entrar rounded-pill" type="button">Confirmar</button>
       </div>
     </dialog>
 
@@ -1350,6 +1390,7 @@
       <form id="form-remover-paciente">
         <label for="selecionar-remover-paciente" class="form-label">Paciente</label>
         <select id="selecionar-remover-paciente" class="form-select mb-3" required></select>
+        <p id="status-remover-vinculo" class="small" role="status"></p>
         <p id="descricao-remover-paciente" class="small" role="status"></p>
         <label class="form-check mb-4">
           <input id="confirmar-remover-paciente" class="form-check-input" type="checkbox" required>

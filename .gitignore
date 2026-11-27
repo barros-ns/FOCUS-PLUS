@@ -30,3 +30,8 @@ dist-ssr
 
 #Local CssBackup
 /src/style_backup.css
+# Cache local da CLI do Supabase
+supabase/.temp/
+
+# Gerados a partir da versão instalada de @mediapipe/tasks-vision
+public/mediapipe/wasm/

@@ -5,6 +5,15 @@ import { listarSessoesRelatorios, filtrarSessoesRelatorio, consolidarIndicadores
 import { criarIndicadoresVisuais, exibirIndicadoresVisuais } from './indicadores.js'
 import './transicoes.js'
 import { iniciarAbertura } from './abertura.js'
+import { entrar, sair } from './auth.js'
+import { salvarSessao, buscarUltimaSessaoPaciente } from './registros.js'
+import { atualizarPerfil, atualizarFoto } from './perfil.js'
+import { listarVinculos, solicitarVinculo, responderVinculo, removerVinculo, carregarSessoesVinculadas, mensagemVinculos } from './vinculos.js'
+import { montarPacientes } from './dados-profissional.js'
+import { criarInterfaceCamera } from './interface-camera.js'
+import { mensagemErroCamera } from './camera.js'
+import { destinoInicialPaciente, registrarConsentimentoCamera, salvarConfiguracaoTelas } from './configuracao-inicial.js'
+
 
 // Abertura visual executada a cada carregamento da Home.
 iniciarAbertura()
@@ -38,6 +47,7 @@ const tituloAcessoPaciente = document.querySelector('#titulo-acesso-paciente')
 let rotuloLogin = ''
 let ultimoPerfil = null
 let pacienteChecklistAtual = null
+let perfilAtual = null
 
 // Troca a visibilidade das áreas e leva o foco ao título ou controle da próxima tela.
 function trocarTela(atual, proxima, foco) {
@@ -75,23 +85,65 @@ document.querySelector('#voltar-perfis').addEventListener('click', () => {
   trocarTela(telaLogin, telaPerfil, ultimoPerfil ?? tituloPerfil)
 })
 
-// Acesso de demonstração: esta navegação ainda precisa da validação de identidade pelo Supabase.
-formularioLogin.addEventListener('submit', (evento) => {
+// Valida a conta apenas quando o formulário de login é enviado.
+formularioLogin.addEventListener('submit', async (evento) => {
   evento.preventDefault()
-  if (ultimoPerfil?.dataset.perfil === 'paciente') {
-    const email = emailLogin.value.trim().toLowerCase()
-    pacienteChecklistAtual = pacientesProfissional.find((paciente) => paciente.ativo && paciente.email?.toLowerCase() === email) ?? null
-    formularioTermos.reset()
-    document.querySelector('#login-senha').value = ''
-    trocarTela(telaLogin, telaTermos, tituloTermos)
-    return
-  }
+  if (!formularioLogin.reportValidity()) return
+  const botaoEntrar = formularioLogin.querySelector('[type="submit"]')
+  if (botaoEntrar.disabled) return
+  botaoEntrar.disabled = true
+  statusLogin.textContent = 'Entrando...'
 
-  if (ultimoPerfil?.dataset.perfil === 'medico') {
-    formularioLogin.reset()
-    voltarDashboardProfissional(false)
-    renderizarDashboardProfissional()
-    trocarTela(telaLogin, telaProfissional, tituloDashboardProfissional)
+  try {
+    perfilAtual = await entrar(
+      emailLogin.value,
+      document.querySelector('#login-senha').value,
+    )
+    document.querySelector('#login-senha').value = ''
+    statusLogin.textContent = ''
+
+    // O tipo de conta retornado pelo banco determina a área de acesso.
+    if (perfilAtual.tipo === 'paciente') {
+      aplicarPerfilPaciente(perfilAtual)
+      renderizarUltimaSessao(null)
+      try {
+        renderizarUltimaSessao(await buscarUltimaSessaoPaciente())
+      } catch {
+        document.querySelector('#ultima-sessao-data').textContent = 'Não foi possível carregar a última sessão.'
+      }
+      pacienteChecklistAtual = pacientesProfissional.find(
+        (paciente) => paciente.ativo && paciente.id === perfilAtual.id,
+      ) ?? null
+      formularioTermos.reset()
+      consentimentoCamera = perfilAtual.consentimento_camera === true
+      atualizarPrivacidadeConta()
+      if (perfilAtual.quantidade_telas) {
+        document.querySelector('#form-configuracoes-paciente').elements.monitores.value = perfilAtual.quantidade_telas
+      }
+      const destino = destinoInicialPaciente(perfilAtual)
+      if (destino === 'inicio') {
+        mostrarInicioPaciente()
+        trocarTela(telaLogin, telaAcessoPaciente, tituloAcessoPaciente)
+      } else if (destino === 'monitoramento') {
+        trocarTela(telaLogin, telaMonitoramento, tituloMonitoramento)
+      } else {
+        trocarTela(telaLogin, telaTermos, tituloTermos)
+      }
+    } else if (perfilAtual.tipo === 'profissional') {
+      aplicarPerfilProfissional(perfilAtual)
+      formularioLogin.reset()
+      voltarDashboardProfissional(false)
+      await carregarDashboardProfissional()
+      trocarTela(telaLogin, telaProfissional, tituloDashboardProfissional)
+    } else {
+      await sair()
+      perfilAtual = null
+      throw new Error('Tipo de perfil desconhecido.')
+    }
+  } catch {
+    statusLogin.textContent = 'Não foi possível entrar. Confira seus dados e tente novamente.'
+  } finally {
+    botaoEntrar.disabled = false
   }
 })
 
@@ -118,27 +170,81 @@ document.querySelector('#voltar-termos').addEventListener('click', () => {
 })
 
 // Primeiro acesso do paciente: consentimento, explicação, câmera e configuração de monitores.
-formularioTermos.addEventListener('submit', (evento) => {
+formularioTermos.addEventListener('submit', async (evento) => {
   evento.preventDefault()
-  if (!formularioTermos.reportValidity()) return
-  consentimentoCamera = true
-  atualizarPrivacidadeConta()
-  trocarTela(telaTermos, telaMonitoramento, tituloMonitoramento)
+  if (!formularioTermos.reportValidity() || !perfilAtual) return
+  const botao = formularioTermos.querySelector('[type="submit"]')
+  if (botao.disabled) return
+  const contaId = perfilAtual.id
+  const status = document.querySelector('#status-termos')
+  botao.disabled = true
+  status.textContent = 'Salvando consentimento...'
+  try {
+    const dados = await registrarConsentimentoCamera(true)
+    if (perfilAtual?.id !== contaId) return
+    perfilAtual = { ...perfilAtual, ...dados }
+    consentimentoCamera = dados.consentimento_camera === true
+    atualizarPrivacidadeConta()
+    status.textContent = ''
+    trocarTela(telaTermos, telaMonitoramento, tituloMonitoramento)
+  } catch {
+    status.textContent = 'Não foi possível salvar seu consentimento. Tente novamente.'
+  } finally {
+    botao.disabled = false
+  }
 })
 
+let origemTesteCamera = 'primeiro-acesso'
 document.querySelector('#continuar-monitoramento').addEventListener('click', () => {
+  origemTesteCamera = 'primeiro-acesso'
+  document.querySelector('#pular-teste-camera').textContent = 'Configurar câmera depois'
+  interfaceCamera.pararTeste()
   trocarTela(telaMonitoramento, telaTesteCamera, tituloTesteCamera)
 })
 
+function sairDoTesteCamera() {
+  interfaceCamera.pararTeste()
+  if (origemTesteCamera === 'configuracoes') {
+    trocarTela(telaTesteCamera, telaAcessoPaciente, document.querySelector('#titulo-configuracoes-paciente'))
+  } else {
+    formularioConfiguracaoTelas.reset()
+    trocarTela(telaTesteCamera, telaConfiguracaoTelas, tituloConfiguracaoTelas)
+  }
+}
 document.querySelector('#continuar-teste-camera').addEventListener('click', () => {
-  formularioConfiguracaoTelas.reset()
-  trocarTela(telaTesteCamera, telaConfiguracaoTelas, tituloConfiguracaoTelas)
+  if (interfaceCamera.testePronto()) sairDoTesteCamera()
+})
+document.querySelector('#pular-teste-camera').addEventListener('click', sairDoTesteCamera)
+document.querySelector('#testar-camera-configuracoes').addEventListener('click', () => {
+  origemTesteCamera = 'configuracoes'
+  document.querySelector('#pular-teste-camera').textContent = 'Voltar às configurações'
+  interfaceCamera.pararTodas()
+  trocarTela(telaAcessoPaciente, telaTesteCamera, tituloTesteCamera)
 })
 
-formularioConfiguracaoTelas.addEventListener('submit', (evento) => {
+formularioConfiguracaoTelas.addEventListener('submit', async (evento) => {
   evento.preventDefault()
-  if (!formularioConfiguracaoTelas.reportValidity()) return
-  trocarTela(telaConfiguracaoTelas, telaAcessoPaciente, tituloAcessoPaciente)
+  if (!formularioConfiguracaoTelas.reportValidity() || !perfilAtual) return
+  const botao = formularioConfiguracaoTelas.querySelector('[type="submit"]')
+  if (botao.disabled) return
+  const contaId = perfilAtual.id
+  botao.disabled = true
+  const status = document.querySelector('#status-configuracao-inicial')
+  status.textContent = 'Salvando configuração...'
+  try {
+    const quantidade = new FormData(formularioConfiguracaoTelas).get('quantidadeTelas')
+    const dados = await salvarConfiguracaoTelas(quantidade, true)
+    if (perfilAtual?.id !== contaId) return
+    perfilAtual = { ...perfilAtual, ...dados }
+    document.querySelector('#form-configuracoes-paciente').elements.monitores.value = dados.quantidade_telas
+    status.textContent = ''
+    mostrarInicioPaciente()
+    trocarTela(telaConfiguracaoTelas, telaAcessoPaciente, tituloAcessoPaciente)
+  } catch {
+    status.textContent = 'Não foi possível salvar a configuração inicial. Tente novamente.'
+  } finally {
+    botao.disabled = false
+  }
 })
 
 // Menu, notificações e saída do paciente.
@@ -174,7 +280,17 @@ menuPaciente.addEventListener('click', (evento) => {
   mostrarInicioPaciente(tituloDestino)
 })
 
-document.querySelector('#sair-paciente').addEventListener('click', () => {
+document.querySelector('#sair-paciente').addEventListener('click', async () => {
+  interfaceCamera.limparPreferencia()
+  pararCronometro()
+  try {
+    await sair()
+  } catch {
+    document.querySelector('#status-saida-paciente').textContent = 'Não foi possível sair. Tente novamente.'
+    return
+  }
+  perfilAtual = null
+  document.querySelector('#status-saida-paciente').textContent = ''
   consentimentoCamera = false
   pedidosPrivacidade.length = 0
   statusPrivacidadeConta.textContent = ''
@@ -185,7 +301,7 @@ document.querySelector('#sair-paciente').addEventListener('click', () => {
   fecharEdicaoConta()
   ocultarTelasMenuPaciente()
   limparFotoPaciente()
-  restaurarContaDemonstracao()
+  limparDadosContaPaciente()
   sessoesFinalizadas.length = 0
   filtroHistorico.reset()
   renderizarHistorico()
@@ -233,6 +349,7 @@ let indiceChecklist = 0
 let perguntasEmUso = []
 
 function mostrarInicioPaciente(foco = tituloAcessoPaciente) {
+  void atualizarVinculosPaciente()
   fecharEdicaoConta()
   ocultarTelasMenuPaciente()
   fecharTelaSessao()
@@ -346,10 +463,33 @@ let intervaloSessao = null
 let quantidadePausas = 0
 let inicioSessao = null
 let fimSessao = null
-// Teste: 10 segundos. Para uma hora, use 60 * 60 * 1000.
-const INTERVALO_CHECKIN_MS = 10 * 1000
+let idSessao = null
+let pacienteIdDaSessao = null
+let registroPendente = null
+let salvandoSessao = false
+// Check-in a cada uma hora de tempo ativo; pausas não entram na contagem.
+const INTERVALO_CHECKIN_MS = 60 * 60 * 1000
 let proximoCheckin = INTERVALO_CHECKIN_MS
 const checkinsSessao = []
+let ativandoCameraSessao = false
+const interfaceCamera = criarInterfaceCamera({
+  podeUsar: () => perfilAtual?.tipo === 'paciente' && consentimentoCamera,
+  aoInterromperSessao: () => {
+    if (inicioCronometro !== null) quantidadePausas += 1
+    pararCronometro()
+    botaoAlternarSessao.textContent = inicioSessao ? 'Retomar monitoramento' : 'Iniciar monitoramento'
+    estadoSessao.textContent = 'Captura interrompida. Sessão pausada. Confira a câmera e tente retomar.'
+  },
+})
+window.addEventListener('pagehide', () => {
+  if (inicioCronometro !== null) quantidadePausas += 1
+  if (inicioSessao && !fimSessao) {
+    botaoAlternarSessao.textContent = 'Retomar monitoramento'
+    estadoSessao.textContent = 'Sessão pausada. Câmera desligada ao sair da página.'
+  }
+  interfaceCamera.pararTodas()
+  pararCronometro()
+})
 
 // Soma intervalos ativos usando performance.now. O horário de calendário é registrado separadamente.
 function atualizarCronometro() {
@@ -366,6 +506,7 @@ function atualizarCronometro() {
 
 // Fecha o check-in e acumula o intervalo ativo antes de suspender a atualização do relógio.
 function pararCronometro() {
+  interfaceCamera.pararSessao()
   if (dialogCheckin.open) dialogCheckin.close()
   if (inicioCronometro === null) return
   tempoAcumulado += performance.now() - inicioCronometro
@@ -384,6 +525,10 @@ function fecharTelaSessao() {
 // Cada nova sessão começa com cronômetro, pausas e check-ins zerados.
 document.querySelector('#preparar-sessao').addEventListener('click', () => {
   pararCronometro()
+  idSessao = crypto.randomUUID()
+  pacienteIdDaSessao = perfilAtual.id
+  registroPendente = null
+
   indicadoresVisuaisSessao = criarIndicadoresVisuais()
   exibirIndicadoresVisuais(document.querySelector('#indicadores-sessao'), indicadoresVisuaisSessao)
   numeroSessao += 1
@@ -395,13 +540,15 @@ document.querySelector('#preparar-sessao').addEventListener('click', () => {
   fimSessao = null
   atualizarCronometro()
   tituloSessao.textContent = 'Sessão ' + String(numeroSessao).padStart(2, '0')
-  estadoSessao.textContent = 'Pronta para iniciar. A câmera ainda não está integrada.'
+  estadoSessao.textContent = 'Pronta para iniciar. A câmera será ativada ao começar o monitoramento.'
   botaoAlternarSessao.textContent = 'Iniciar monitoramento'
   botaoFinalizarSessao.disabled = true
   trocarTela(checklistConcluido, telaSessao, tituloSessao)
+  botaoAlternarSessao.disabled = false
 })
 
-botaoAlternarSessao.addEventListener('click', () => {
+botaoAlternarSessao.addEventListener('click', async () => {
+  if (ativandoCameraSessao || salvandoSessao || fimSessao !== null) return
   if (!consentimentoCamera) {
     estadoSessao.textContent = 'Autorize o uso da câmera em Minha conta antes de iniciar o monitoramento.'
     return
@@ -410,29 +557,84 @@ botaoAlternarSessao.addEventListener('click', () => {
     pararCronometro()
     quantidadePausas += 1
     botaoAlternarSessao.textContent = 'Retomar monitoramento'
-    estadoSessao.textContent = 'Sessão pausada.'
+    estadoSessao.textContent = 'Sessão pausada. Câmera desligada.'
     return
   }
-
-  if (inicioSessao === null) inicioSessao = new Date()
-  inicioCronometro = performance.now()
-  intervaloSessao = setInterval(atualizarCronometro, 250)
-  botaoAlternarSessao.textContent = 'Pausar monitoramento'
-  botaoFinalizarSessao.disabled = false
-  estadoSessao.textContent = 'Sessão em andamento no modo de demonstração.'
+  const sessaoSolicitada = idSessao
+  const contaId = perfilAtual?.id
+  ativandoCameraSessao = true
+  botaoAlternarSessao.disabled = true
+  botaoFinalizarSessao.disabled = true
+  estadoSessao.textContent = 'Aguardando acesso à câmera...'
+  try {
+    const ativa = await interfaceCamera.iniciarSessao()
+    if (!ativa || telaSessao.hidden || perfilAtual?.id !== contaId || idSessao !== sessaoSolicitada || !consentimentoCamera) {
+      interfaceCamera.pararSessao()
+      return
+    }
+    if (inicioSessao === null) inicioSessao = new Date()
+    inicioCronometro = performance.now()
+    intervaloSessao = setInterval(atualizarCronometro, 250)
+    botaoAlternarSessao.textContent = 'Pausar monitoramento'
+    estadoSessao.textContent = 'Sessão em andamento. Câmera ativa. Confira o estado da detecção abaixo da prévia.'
+  } catch (erro) {
+    if (perfilAtual?.id === contaId && idSessao === sessaoSolicitada) estadoSessao.textContent = mensagemErroCamera(erro)
+  } finally {
+    ativandoCameraSessao = false
+    if (idSessao === sessaoSolicitada) {
+      botaoAlternarSessao.disabled = fimSessao !== null
+      botaoFinalizarSessao.disabled = inicioSessao === null || salvandoSessao
+    }
+  }
 })
 
-botaoFinalizarSessao.addEventListener('click', () => {
-  if (inicioSessao === null || fimSessao !== null) return
-  fimSessao = new Date()
-  pararCronometro()
-  duracaoSessaoFinalizada.textContent = tempoSessao.textContent
-  document.querySelector('#pausas-sessao-finalizada').textContent = quantidadePausas
-  document.querySelector('#horario-sessao-finalizada').textContent = formatarPeriodoSessao(inicioSessao, fimSessao)
-  document.querySelector('#checkins-sessao-finalizada').textContent = checkinsSessao.length + ' registrados'
-  exibirIndicadoresVisuais(document.querySelector('#indicadores-resumo-sessao'), indicadoresVisuaisSessao)
-  registrarSessaoFinalizada()
-  trocarTela(telaSessao, telaSessaoFinalizada, tituloSessaoFinalizada)
+botaoFinalizarSessao.addEventListener('click', async () => {
+  if (inicioSessao === null || salvandoSessao) return
+
+  salvandoSessao = true
+  botaoFinalizarSessao.disabled = true
+  botaoAlternarSessao.disabled = true
+
+  try {
+    if (fimSessao === null) {
+      fimSessao = new Date()
+      pararCronometro()
+    }
+
+    registroPendente ??= {
+      id: idSessao,
+      paciente_id: pacienteIdDaSessao,
+      inicio: inicioSessao.toISOString(),
+      fim: fimSessao.toISOString(),
+      duracao_ativa_ms: Math.round(tempoAcumulado),
+      pausas: quantidadePausas,
+      checklist: registrarChecklistIndividual(
+        perguntasEmUso,
+        respostasChecklist,
+      ),
+      checkins: checkinsSessao.map((item) => ({ ...item })),
+      indicadores_visuais: { ...indicadoresVisuaisSessao },
+    }
+
+    const sessaoSalva = await salvarSessao(registroPendente)
+    renderizarUltimaSessao(sessaoSalva)
+    duracaoSessaoFinalizada.textContent = tempoSessao.textContent
+    document.querySelector('#horario-sessao-finalizada').textContent = formatarPeriodoSessao(inicioSessao, fimSessao)
+    document.querySelector('#pausas-sessao-finalizada').textContent = quantidadePausas
+    document.querySelector('#checkins-sessao-finalizada').textContent = checkinsSessao.length + ' registrados'
+    exibirIndicadoresVisuais(document.querySelector('#indicadores-resumo-sessao'), indicadoresVisuaisSessao)
+    trocarTela(
+      telaSessao,
+      telaSessaoFinalizada,
+      tituloSessaoFinalizada,
+    )
+  } catch {
+    estadoSessao.textContent =
+      'Não foi possível salvar. Clique em Finalizar sessão para tentar novamente.'
+  } finally {
+    salvandoSessao = false
+    botaoFinalizarSessao.disabled = false
+  }
 })
 
 botaoVoltarSessao.addEventListener('click', () => mostrarInicioPaciente())
@@ -478,31 +680,41 @@ document.querySelector('#alterar-foto-paciente').addEventListener('click', () =>
   arquivoFotoPaciente.click()
 })
 
-arquivoFotoPaciente.addEventListener('change', () => {
+arquivoFotoPaciente.addEventListener('change', async () => {
   const [arquivo] = arquivoFotoPaciente.files
-  if (!arquivo) return
-
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(arquivo.type)) {
-    statusFotoPaciente.textContent = 'Escolha uma imagem JPEG, PNG ou WebP.'
+  if (!arquivo || !perfilAtual || salvandoDadosPaciente) return
+  salvandoDadosPaciente = true
+  botaoEditarConta.disabled = true
+  const contaId = perfilAtual.id
+  const botaoFoto = document.querySelector('#alterar-foto-paciente')
+  botaoFoto.disabled = true
+  statusFotoPaciente.textContent = 'Salvando foto...'
+  try {
+    const perfil = await atualizarFoto(arquivo)
+    if (perfilAtual?.id !== contaId) return
+    perfilAtual = { ...perfilAtual, foto_path: perfil.foto_path, fotoUrl: perfil.fotoUrl }
+    fotoContaPaciente.src = perfil.fotoUrl || fotoPadraoPaciente
+    fotoContaPaciente.classList.toggle('conta-foto-local', Boolean(perfil.fotoUrl))
+    statusFotoPaciente.textContent = perfil.avisoFoto || 'Foto salva na sua conta.'
+  } catch (erro) {
+    if (perfilAtual?.id === contaId) statusFotoPaciente.textContent = erro.message || 'Não foi possível salvar a foto.'
+  } finally {
     arquivoFotoPaciente.value = ''
-    return
+    botaoFoto.disabled = false
+    botaoEditarConta.disabled = false
+    salvandoDadosPaciente = false
   }
-
-  limparFotoPaciente()
-  fotoLocalPaciente = URL.createObjectURL(arquivo)
-  fotoContaPaciente.src = fotoLocalPaciente
-  fotoContaPaciente.classList.add('conta-foto-local')
-  statusFotoPaciente.textContent = 'Prévia da foto atualizada nesta visita.'
 })
 
-// Edição do perfil do paciente: leitura, formulário, cancelamento e dados da demonstração.
+// Perfil do paciente: os dados salvos no Supabase alimentam a conta e a saudação.
 const botaoEditarConta = document.querySelector('#editar-conta-paciente')
 const dadosConta = document.querySelector('#dados-conta-paciente')
 const formularioConta = document.querySelector('#form-editar-conta')
 const statusEdicaoConta = document.querySelector('#status-edicao-conta')
 const campoNomeConta = formularioConta.elements.nome
-const dadosIniciaisConta = Object.fromEntries(new FormData(formularioConta))
+const dadosIniciaisConta = { nome: '', email: '', telefone: '', nascimento: '' }
 let dadosSalvosConta = { ...dadosIniciaisConta }
+let salvandoDadosPaciente = false
 
 function renderizarDadosConta() {
   const exibicao = {
@@ -514,12 +726,12 @@ function renderizarDadosConta() {
   }
 
   for (const elemento of dadosConta.querySelectorAll('[data-campo-conta]')) {
-    elemento.textContent = exibicao[elemento.dataset.campoConta]
+    elemento.textContent = exibicao[elemento.dataset.campoConta] || 'Não informado'
   }
 
   const nome = dadosSalvosConta.nome
-  document.querySelector('#nome-avatar-paciente').textContent = nome
-  tituloAcessoPaciente.textContent = 'Olá, ' + nome.split(/\s+/)[0]
+  document.querySelector('#nome-avatar-paciente').textContent = nome || 'Minha conta'
+  tituloAcessoPaciente.textContent = nome ? 'Olá, ' + nome.split(/\s+/)[0] : 'Olá'
 }
 
 function fecharEdicaoConta() {
@@ -530,7 +742,46 @@ function fecharEdicaoConta() {
   campoNomeConta.setCustomValidity('')
 }
 
-function restaurarContaDemonstracao() {
+function renderizarUltimaSessao(sessao) {
+  const data = document.querySelector('#ultima-sessao-data')
+  const duracao = document.querySelector('#ultima-sessao-duracao')
+  const status = document.querySelector('#ultima-sessao-status')
+  status.hidden = !sessao
+  if (!sessao) {
+    data.textContent = 'Nenhuma sessão finalizada.'
+    duracao.textContent = ''
+    status.textContent = ''
+    return
+  }
+  data.textContent = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(sessao.inicio))
+  const minutos = Math.floor(sessao.duracao_ativa_ms / 60000)
+  duracao.textContent = 'Duração: ' + Math.floor(minutos / 60) + 'h ' + (minutos % 60) + 'min'
+  status.textContent = sessao.duracao_ativa_ms >= 7200000 ? 'Registro completo' : 'Registro parcial'
+}
+
+function aplicarPerfilPaciente(perfil) {
+  dadosSalvosConta = {
+    nome: perfil.nome ?? '',
+    email: perfil.email ?? '',
+    telefone: perfil.telefone ?? '',
+    nascimento: perfil.nascimento ?? '',
+  }
+  limparFotoPaciente()
+  fotoContaPaciente.src = perfil.fotoUrl || fotoPadraoPaciente
+  fotoContaPaciente.classList.toggle('conta-foto-local', Boolean(perfil.fotoUrl))
+  statusFotoPaciente.textContent = perfil.avisoFoto || ''
+  document.querySelector('#email-pendente-conta').textContent = perfil.emailPendente
+    ? 'Confirme a alteração para ' + perfil.emailPendente + ' pelo link enviado por e-mail.'
+    : ''
+  renderizarDadosConta()
+}
+
+function limparDadosContaPaciente() {
+  renderizarUltimaSessao(null)
+  document.querySelector('#email-pendente-conta').textContent = ''
+  document.querySelector('#lista-vinculos-paciente').replaceChildren()
+  document.querySelector('#status-vinculos-paciente').textContent = ''
+  for (const elemento of document.querySelectorAll('[data-profissional-vinculado]')) elemento.textContent = 'Nenhum profissional vinculado'
   dadosSalvosConta = { ...dadosIniciaisConta }
   renderizarDadosConta()
 }
@@ -553,21 +804,42 @@ document.querySelector('#cancelar-edicao-conta').addEventListener('click', () =>
   botaoEditarConta.focus()
 })
 
-formularioConta.addEventListener('submit', (evento) => {
+formularioConta.addEventListener('submit', async (evento) => {
   evento.preventDefault()
+  if (!perfilAtual || salvandoDadosPaciente) return
   const dados = Object.fromEntries(new FormData(formularioConta))
   dados.nome = dados.nome.trim()
-  dados.telefone = dados.telefone.trim()
-  if (!dados.nome) {
-    campoNomeConta.setCustomValidity('Informe seu nome completo.')
-    campoNomeConta.reportValidity()
-    return
+  campoNomeConta.setCustomValidity(dados.nome ? '' : 'Informe seu nome completo.')
+  if (!formularioConta.reportValidity()) return
+  salvandoDadosPaciente = true
+  document.querySelector('#alterar-foto-paciente').disabled = true
+  const contaId = perfilAtual.id
+  const controles = Array.from(formularioConta.querySelectorAll('input, button'))
+  formularioConta.setAttribute('aria-busy', 'true')
+  controles.forEach((controle) => { controle.disabled = true })
+  statusEdicaoConta.textContent = 'Salvando informações...'
+  try {
+    const { perfil, avisoEmail } = await atualizarPerfil(dados)
+    if (perfilAtual?.id !== contaId) return
+    perfilAtual = perfil
+    aplicarPerfilPaciente(perfil)
+    fecharEdicaoConta()
+    statusEdicaoConta.textContent = avisoEmail || (perfil.emailPendente
+      ? 'Dados salvos. Confira seu e-mail para confirmar a alteração do endereço.'
+      : 'Informações salvas com sucesso.')
+    botaoEditarConta.focus()
+  } catch (erro) {
+    if (perfilAtual?.id === contaId) {
+      statusEdicaoConta.textContent = ['42703', 'PGRST204', '42501'].includes(erro.code)
+        ? 'Não foi possível salvar. Confira os campos e permissões do banco usando o SQL de configuração do perfil.'
+        : 'Não foi possível salvar suas informações. Tente novamente.'
+    }
+  } finally {
+    salvandoDadosPaciente = false
+    document.querySelector('#alterar-foto-paciente').disabled = false
+    formularioConta.removeAttribute('aria-busy')
+    controles.forEach((controle) => { controle.disabled = false })
   }
-  dadosSalvosConta = dados
-  renderizarDadosConta()
-  fecharEdicaoConta()
-  statusEdicaoConta.textContent = 'Informações atualizadas nesta demonstração.'
-  botaoEditarConta.focus()
 })
 
 // Histórico local do paciente. O array será substituído pela consulta de registros persistidos.
@@ -674,22 +946,98 @@ function formatarPeriodoSessao(inicio, fim) {
   return dataHora.format(inicio) + ' até ' + dataHora.format(fim)
 }
 
-// Dados fictícios para visualizar o dashboard enquanto o backend é desenvolvido.
-const pacientesProfissional = [
-  {
-    nome: 'Maria',
-    email: 'maria@example.com',
-    ativo: true,
-    ultimaSessao: 'Última sessão: segunda-feira, 09:30',
-    tempoTotal: '2h30min',
-    sessoesSemana: 1,
-  },
-]
+// Cada lista pertence ao profissional autenticado e é consultada no banco.
+const pacientesProfissional = []
+let carregandoDashboard = false
+
 const telaProfissional = document.querySelector('#tela-profissional')
 const tituloDashboardProfissional = document.querySelector('#titulo-dashboard-profissional')
 const menuProfissional = document.querySelector('#menu-profissional')
 const notificacoesProfissional = document.querySelector('#notificacoes-profissional')
 const temaProfissional = document.querySelector('#tema-profissional')
+
+async function carregarDashboardProfissional() {
+  if (perfilAtual?.tipo !== 'profissional' || carregandoDashboard) return
+  const contaId = perfilAtual.id
+  const status = document.querySelector('#status-dashboard-profissional')
+  const botao = document.querySelector('#atualizar-dashboard-profissional')
+  carregandoDashboard = true
+  botao.disabled = true
+  pacientesProfissional.length = 0
+  renderizarDashboardProfissional()
+  status.textContent = 'Carregando pacientes e sessões...'
+  try {
+    const vinculos = await listarVinculos('profissional')
+    const sessoes = await carregarSessoesVinculadas(vinculos.filter((v) => v.status === 'ativo').map((v) => v.paciente_id))
+    if (perfilAtual?.id !== contaId) return
+    pacientesProfissional.push(...montarPacientes(vinculos, sessoes))
+    renderizarDashboardProfissional()
+    status.textContent = 'Dados atualizados.'
+  } catch (erro) {
+    if (perfilAtual?.id === contaId) status.textContent = mensagemVinculos(erro)
+  } finally {
+    carregandoDashboard = false
+    botao.disabled = false
+  }
+}
+document.querySelector('#atualizar-dashboard-profissional').addEventListener('click', carregarDashboardProfissional)
+
+async function atualizarVinculosPaciente() {
+  if (perfilAtual?.tipo !== 'paciente') return
+  const contaId = perfilAtual.id
+  const status = document.querySelector('#status-vinculos-paciente')
+  const lista = document.querySelector('#lista-vinculos-paciente')
+  status.textContent = 'Carregando vínculos...'
+  lista.replaceChildren()
+  try {
+    const vinculos = await listarVinculos('paciente')
+    if (perfilAtual?.id !== contaId) return
+    const ativo = vinculos.find((v) => v.status === 'ativo')
+    for (const elemento of document.querySelectorAll('[data-profissional-vinculado]')) {
+      elemento.textContent = ativo?.profissional?.nome || 'Nenhum profissional vinculado'
+    }
+    status.textContent = ''
+    for (const vinculo of vinculos.filter((v) => v.status === 'pendente')) {
+      const card = document.createElement('article')
+      card.className = 'border rounded-3 p-3 mb-2'
+      const nome = document.createElement('p')
+      nome.className = 'fw-bold mb-1'
+      nome.textContent = vinculo.profissional?.nome || 'Profissional de saúde'
+      const descricao = document.createElement('p')
+      descricao.className = 'small'
+      descricao.textContent = 'Solicita acesso às suas sessões, respostas do checklist e check-ins para seu acompanhamento. Aceite somente se reconhecer este profissional.'
+      const mensagem = document.createElement('p')
+      mensagem.className = 'small mb-0'
+      mensagem.setAttribute('role', 'status')
+      const controles = document.createElement('div')
+      controles.className = 'd-flex gap-2 mb-2'
+      for (const [aceitar, rotulo] of [[true, 'Aceitar vínculo'], [false, 'Recusar']]) {
+        const botao = document.createElement('button')
+        botao.type = 'button'
+        botao.className = aceitar ? 'btn login-entrar rounded-pill' : 'btn paciente-controle rounded-pill'
+        botao.textContent = rotulo
+        botao.addEventListener('click', async () => {
+          const botoes = [...controles.querySelectorAll('button')]
+          botoes.forEach((b) => { b.disabled = true })
+          try {
+            await responderVinculo(vinculo.id, aceitar)
+            if (perfilAtual?.id === contaId) await atualizarVinculosPaciente()
+          } catch (erro) {
+            mensagem.textContent = mensagemVinculos(erro)
+            botoes.forEach((b) => { b.disabled = false })
+          }
+        })
+        controles.append(botao)
+      }
+      card.append(nome, descricao, controles, mensagem)
+      lista.append(card)
+    }
+    if (!lista.children.length) status.textContent = 'Nenhuma solicitação de vínculo pendente.'
+  } catch (erro) {
+    if (perfilAtual?.id === contaId) status.textContent = mensagemVinculos(erro)
+  }
+}
+document.querySelector('#atualizar-vinculos-paciente').addEventListener('click', atualizarVinculosPaciente)
 
 // Calcula indicadores e cria os cartões de pacientes a partir da lista do profissional.
 function renderizarDashboardProfissional() {
@@ -731,8 +1079,19 @@ menuProfissional.addEventListener('click', (evento) => {
 document.querySelector('#inicio-profissional').addEventListener('click', () => {
   menuProfissional.close()
   voltarDashboardProfissional()
+  void carregarDashboardProfissional()
 })
-document.querySelector('#sair-profissional').addEventListener('click', () => {
+document.querySelector('#sair-profissional').addEventListener('click', async () => {
+  try {
+    await sair()
+  } catch {
+    document.querySelector('#status-saida-profissional').textContent = 'Não foi possível sair. Tente novamente.'
+    return
+  }
+  perfilAtual = null
+  pacientesProfissional.length = 0
+  pacienteSelecionado = null
+  renderizarDashboardProfissional()
   reiniciarContaProfissional()
   menuProfissional.close()
   notificacoesProfissional.open = false
@@ -963,32 +1322,9 @@ const listaAnotacoesSemanais = document.querySelector('#lista-anotacoes-semanais
 const botaoVerAnotacoes = document.querySelector('#ver-anotacoes-semanais')
 const dataCurtaRelatorio = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
-// Inicializa uma semana fictícia por paciente e monta as opções do relatório.
+// As semanas são derivadas exclusivamente das sessões carregadas do banco.
 function montarSemanasRelatorio() {
-  if (!pacienteSelecionado.semanasRelatorio) {
-    const segunda = new Date()
-    segunda.setHours(0, 0, 0, 0)
-    segunda.setDate(segunda.getDate() - (segunda.getDay() + 6) % 7)
-    pacienteSelecionado.semanasRelatorio = [{
-      inicio: segunda,
-      sessoes: [{
-        numero: 1,
-        dia: 0,
-        inicio: '09:30',
-        fim: '12:00',
-        minutos: 150,
-        pausas: 0,
-        checkins: 0,
-        qualidade: 'Indisponível',
-        indicadoresVisuais: criarIndicadoresVisuais(),
-        respostas: ['Regular', 'Moderado', 'Moderado', 'Neutro', 'Não', 'Sim', 'Sim, conforme prescrito'],
-      }],
 
-      checkins: 0,
-      anotacoes: [],
-      rascunho: '',
-    }]
-  }
   const opcoes = pacienteSelecionado.semanasRelatorio.map((semana, indice) => {
     const opcao = document.createElement('option')
     opcao.value = indice
@@ -1077,7 +1413,7 @@ function renderizarRelatorioSemanal() {
   document.querySelector('#relatorio-periodo').textContent = periodoRelatorio(semana)
   document.querySelector('#relatorio-total').textContent = semana.sessoes.length
   document.querySelector('#relatorio-tempo').textContent = Math.floor(totalMinutos / 60) + 'h' + String(totalMinutos % 60).padStart(2, '0') + 'min'
-  document.querySelector('#relatorio-checkins').textContent = semana.sessoes.reduce((total, sessao) => total + sessao.checkins, 0)
+  document.querySelector('#relatorio-checkins').textContent = semana.sessoes.reduce((total, sessao) => total + quantidadeCheckins(sessao), 0)
   campoAnotacaoSemanal.value = semana.rascunho
   campoAnotacaoSemanal.setCustomValidity('')
   statusAnotacaoSemanal.textContent = ''
@@ -1185,7 +1521,7 @@ function abrirDetalheSessaoProfissional(sessao, botao) {
   tituloDetalheSessao.textContent = 'Sessão ' + sessao.numero
   document.querySelector('#profissional-sessao-horario').textContent = sessao.inicio + ' até ' + sessao.fim
   document.querySelector('#profissional-sessao-pausas').textContent = sessao.pausas
-  document.querySelector('#profissional-sessao-checkins').textContent = sessao.checkins
+  document.querySelector('#profissional-sessao-checkins').textContent = quantidadeCheckins(sessao)
   document.querySelector('#profissional-sessao-qualidade').textContent = sessao.qualidade
 
   exibirIndicadoresVisuais(document.querySelector('#indicadores-profissional'), sessao.indicadoresVisuais)
@@ -1472,9 +1808,10 @@ const statusContaProfissional = document.querySelector('#status-conta-profission
 const fotoContaProfissional = document.querySelector('#foto-conta-profissional')
 const arquivoFotoProfissional = document.querySelector('#arquivo-foto-profissional')
 const statusFotoProfissional = document.querySelector('#status-foto-profissional')
-const dadosIniciaisProfissional = Object.fromEntries(new FormData(formularioContaProfissional))
+const dadosIniciaisProfissional = { nome: '', email: '', telefone: '', profissao: '', tipoRegistro: '', numeroRegistro: '' }
 let dadosSalvosProfissional = { ...dadosIniciaisProfissional }
 let fotoLocalProfissional = null
+let salvandoContaProfissional = false
 
 function fecharEdicaoProfissional() {
   formularioContaProfissional.hidden = true
@@ -1493,15 +1830,29 @@ function renderizarContaProfissional() {
       : 'Não informado',
   }
   for (const campo of dadosContaProfissional.querySelectorAll('[data-campo-profissional]')) {
-    campo.textContent = dados[campo.dataset.campoProfissional]
+    campo.textContent = dados[campo.dataset.campoProfissional] || 'Não informado'
   }
-  document.querySelector('#nome-avatar-profissional').textContent = dados.nome
+  document.querySelector('#nome-avatar-profissional').textContent = dados.nome || 'Minha conta'
+}
+
+function aplicarPerfilProfissional(perfil) {
+  dadosSalvosProfissional = {
+    nome: perfil.nome ?? '', email: perfil.email ?? '', telefone: perfil.telefone ?? '',
+    profissao: perfil.profissao ?? '', tipoRegistro: perfil.tipo_registro ?? '', numeroRegistro: perfil.numero_registro ?? '',
+  }
+  fotoContaProfissional.src = perfil.fotoUrl || '/src/img/person.svg'
+  fotoContaProfissional.classList.toggle('conta-foto-local', Boolean(perfil.fotoUrl))
+  statusFotoProfissional.textContent = perfil.avisoFoto || ''
+  document.querySelector('#email-pendente-profissional').textContent = perfil.emailPendente
+    ? 'Confirme a alteração para ' + perfil.emailPendente + ' pelo link enviado por e-mail.' : ''
+  renderizarContaProfissional()
 }
 
 function reiniciarContaProfissional() {
   fecharEdicaoProfissional()
   document.querySelector('#configuracoes-profissional').hidden = true
   telaContaProfissional.hidden = true
+  document.querySelector('#email-pendente-profissional').textContent = ''
   dadosSalvosProfissional = { ...dadosIniciaisProfissional }
   renderizarContaProfissional()
   if (fotoLocalProfissional) URL.revokeObjectURL(fotoLocalProfissional)
@@ -1538,36 +1889,60 @@ document.querySelector('#cancelar-conta-profissional').addEventListener('click',
 formularioContaProfissional.addEventListener('input', () => {
   for (const campo of formularioContaProfissional.querySelectorAll('input')) campo.setCustomValidity('')
 })
-formularioContaProfissional.addEventListener('submit', (evento) => {
+formularioContaProfissional.addEventListener('submit', async (evento) => {
   evento.preventDefault()
+  if (!perfilAtual || salvandoContaProfissional) return
   const dados = Object.fromEntries(Array.from(new FormData(formularioContaProfissional), ([nome, valor]) => [nome, valor.trim()]))
   formularioContaProfissional.elements.nome.setCustomValidity(dados.nome ? '' : 'Informe o nome completo.')
   formularioContaProfissional.elements.numeroRegistro.setCustomValidity(
     Boolean(dados.tipoRegistro) === Boolean(dados.numeroRegistro) ? '' : 'Preencha o tipo e o número do registro.',
   )
   if (!formularioContaProfissional.reportValidity()) return
-  dadosSalvosProfissional = dados
-  renderizarContaProfissional()
-  fecharEdicaoProfissional()
-  statusContaProfissional.textContent = 'Informações atualizadas nesta demonstração.'
-  editarContaProfissional.focus()
-})
-document.querySelector('#alterar-foto-profissional').addEventListener('click', () => arquivoFotoProfissional.click())
-arquivoFotoProfissional.addEventListener('change', () => {
-  const [arquivo] = arquivoFotoProfissional.files
-  if (!arquivo) return
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(arquivo.type)) {
-    statusFotoProfissional.textContent = 'Escolha uma imagem JPEG, PNG ou WebP.'
-    arquivoFotoProfissional.value = ''
-    return
+  const contaId = perfilAtual.id
+  salvandoContaProfissional = true
+  const controles = [...formularioContaProfissional.querySelectorAll('input, button'), document.querySelector('#alterar-foto-profissional')]
+  controles.forEach((controle) => { controle.disabled = true })
+  statusContaProfissional.textContent = 'Salvando informações...'
+  try {
+    const { perfil, avisoEmail } = await atualizarPerfil(dados)
+    if (perfilAtual?.id !== contaId) return
+    perfilAtual = perfil
+    aplicarPerfilProfissional(perfil)
+    fecharEdicaoProfissional()
+    statusContaProfissional.textContent = avisoEmail || (perfil.emailPendente ? 'Dados salvos. Confirme a alteração pelo e-mail enviado.' : 'Informações salvas com sucesso.')
+    editarContaProfissional.focus()
+  } catch {
+    if (perfilAtual?.id === contaId) statusContaProfissional.textContent = 'Não foi possível salvar suas informações. Tente novamente.'
+  } finally {
+    salvandoContaProfissional = false
+    controles.forEach((controle) => { controle.disabled = false })
   }
-  if (fotoLocalProfissional) URL.revokeObjectURL(fotoLocalProfissional)
-  fotoLocalProfissional = URL.createObjectURL(arquivo)
-  fotoContaProfissional.src = fotoLocalProfissional
-  fotoContaProfissional.classList.add('conta-foto-local')
-  statusFotoProfissional.textContent = 'Prévia da foto atualizada nesta visita.'
 })
 
+document.querySelector('#alterar-foto-profissional').addEventListener('click', () => arquivoFotoProfissional.click())
+arquivoFotoProfissional.addEventListener('change', async () => {
+  const [arquivo] = arquivoFotoProfissional.files
+  if (!arquivo || !perfilAtual || salvandoContaProfissional) return
+  const contaId = perfilAtual.id
+  salvandoContaProfissional = true
+  const botao = document.querySelector('#alterar-foto-profissional')
+  botao.disabled = editarContaProfissional.disabled = true
+  statusFotoProfissional.textContent = 'Salvando foto...'
+  try {
+    const perfil = await atualizarFoto(arquivo)
+    if (perfilAtual?.id !== contaId) return
+    perfilAtual = { ...perfilAtual, foto_path: perfil.foto_path, fotoUrl: perfil.fotoUrl }
+    fotoContaProfissional.src = perfil.fotoUrl || '/src/img/person.svg'
+    fotoContaProfissional.classList.toggle('conta-foto-local', Boolean(perfil.fotoUrl))
+    statusFotoProfissional.textContent = perfil.avisoFoto || 'Foto salva na sua conta.'
+  } catch {
+    if (perfilAtual?.id === contaId) statusFotoProfissional.textContent = 'Não foi possível salvar a foto. Use JPEG, PNG ou WebP de até 2 MB e tente novamente.'
+  } finally {
+    salvandoContaProfissional = false
+    arquivoFotoProfissional.value = ''
+    botao.disabled = editarContaProfissional.disabled = false
+  }
+})
 
 // Preferências por perfil, mantidas em memória nesta demonstração.
 const preferenciasProfissional = { ordem: 'padrao', periodo: '5' }
@@ -1613,10 +1988,29 @@ for (const perfil of ['paciente', 'profissional']) {
   formulario.elements.tema.addEventListener('change', () => {
     aplicarTemaConfiguracoes(perfil, formulario.elements.tema.value)
   })
-  formulario.addEventListener('submit', (evento) => {
+  formulario.addEventListener('submit', async (evento) => {
     evento.preventDefault()
-    aplicarConfiguracoes(perfil)
-    status.textContent = 'Preferências salvas nesta demonstração.'
+    const botao = formulario.querySelector('[type="submit"]')
+    if (botao.disabled) return
+    if (perfil === 'paciente') {
+      const contaId = perfilAtual?.id
+      if (!contaId) return
+      botao.disabled = true
+      try {
+        const dados = await salvarConfiguracaoTelas(formulario.elements.monitores.value)
+        if (perfilAtual?.id !== contaId) return
+        perfilAtual = { ...perfilAtual, ...dados }
+        aplicarConfiguracoes(perfil)
+        status.textContent = 'Quantidade de telas salva na conta. Outras preferências aplicadas nesta visita.'
+      } catch {
+        status.textContent = 'Não foi possível salvar a quantidade de telas. Tente novamente.'
+      } finally {
+        botao.disabled = false
+      }
+    } else {
+      aplicarConfiguracoes(perfil)
+      status.textContent = 'Preferências aplicadas nesta visita.'
+    }
   })
   formulario.addEventListener('reset', () => {
     queueMicrotask(() => {
@@ -1631,10 +2025,7 @@ temaSistema.addEventListener('change', () => {
   }
 })
 
-formularioConfiguracaoTelas.addEventListener('submit', () => {
-  document.querySelector('#form-configuracoes-paciente').elements.monitores.value =
-    new FormData(formularioConfiguracaoTelas).get('quantidadeTelas')
-})
+// A quantidade de telas é persistida pelo formulário de configuração inicial.
 
 document.querySelector('#abrir-configuracoes-profissional').addEventListener('click', () => {
   menuProfissional.close()
@@ -1747,15 +2138,9 @@ const formularioAdicionarPaciente = document.querySelector('#form-adicionar-paci
 const nomeAdicionarPaciente = document.querySelector('#nome-adicionar-paciente')
 const emailAdicionarPaciente = document.querySelector('#email-adicionar-paciente')
 const resultadoAdicionarPaciente = document.querySelector('#resultado-adicionar-paciente')
-const senhaEntradaPaciente = document.querySelector('#senha-entrada-paciente')
 const statusAdicionarPaciente = document.querySelector('#status-adicionar-paciente')
 
-// Gera uma senha aleatória com Web Crypto. A conta real deverá ser criada por uma operação autorizada no servidor.
-function gerarSenhaEntrada() {
-  const caracteres = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
-  const bytes = crypto.getRandomValues(new Uint8Array(18))
-  return Array.from(bytes, (valor) => caracteres[valor & 63]).join('')
-}
+// As contas são criadas no Auth; aqui o profissional solicita vínculo com uma conta existente.
 
 function renderizarSolicitacoesPacientes() {
   const pendentes = pacientesProfissional.filter((paciente) => !paciente.ativo)
@@ -1782,7 +2167,6 @@ function limparConvitePaciente() {
   formularioAdicionarPaciente.reset()
   nomeAdicionarPaciente.setCustomValidity('')
   emailAdicionarPaciente.setCustomValidity('')
-  senhaEntradaPaciente.value = ''
   document.querySelector('#resumo-adicionar-paciente').textContent = ''
   formularioAdicionarPaciente.hidden = false
   resultadoAdicionarPaciente.hidden = true
@@ -1803,44 +2187,28 @@ formularioAdicionarPaciente.addEventListener('input', () => {
   nomeAdicionarPaciente.setCustomValidity('')
   emailAdicionarPaciente.setCustomValidity('')
 })
-formularioAdicionarPaciente.addEventListener('submit', (evento) => {
+formularioAdicionarPaciente.addEventListener('submit', async (evento) => {
   evento.preventDefault()
-  const nome = nomeAdicionarPaciente.value.trim()
-  const email = emailAdicionarPaciente.value.trim().toLowerCase()
-  nomeAdicionarPaciente.setCustomValidity(nome ? '' : 'Informe o nome do paciente.')
-  const existente = pacientesProfissional.some((paciente) => paciente.email?.toLowerCase() === email)
-  emailAdicionarPaciente.setCustomValidity(existente ? 'Este e-mail já está cadastrado ou possui uma solicitação pendente.' : '')
-  if (!formularioAdicionarPaciente.reportValidity()) return
-
-  let senha
+  if (!formularioAdicionarPaciente.reportValidity() || perfilAtual?.tipo !== 'profissional') return
+  const botao = formularioAdicionarPaciente.querySelector('[type="submit"]')
+  if (botao.disabled) return
+  const contaId = perfilAtual.id
+  botao.disabled = true
+  statusAdicionarPaciente.textContent = 'Registrando solicitação...'
   try {
-    senha = gerarSenhaEntrada()
-  } catch {
-    statusAdicionarPaciente.textContent = 'Não foi possível gerar a senha. Tente novamente.'
-    return
-  }
-  pacientesProfissional.push({
-    nome, email, ativo: false,
-    ultimaSessao: 'Nenhuma sessão registrada',
-    tempoTotal: '0h00min',
-    sessoesSemana: 0,
-  })
-  senhaEntradaPaciente.value = senha
-  document.querySelector('#resumo-adicionar-paciente').textContent = nome + ' — ' + email
-  renderizarDashboardProfissional()
-  trocarTela(formularioAdicionarPaciente, resultadoAdicionarPaciente, document.querySelector('#titulo-resultado-paciente'))
-})
-
-document.querySelector('#copiar-senha-paciente').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(senhaEntradaPaciente.value)
-    statusAdicionarPaciente.textContent = 'Senha copiada.'
-  } catch {
-    senhaEntradaPaciente.select()
-    statusAdicionarPaciente.textContent = 'Selecione a senha e use Ctrl+C para copiar.'
+    const vinculo = await solicitarVinculo(nomeAdicionarPaciente.value, emailAdicionarPaciente.value)
+    if (perfilAtual?.id !== contaId) return
+    await carregarDashboardProfissional()
+    document.querySelector('#resumo-adicionar-paciente').textContent = vinculo.status === 'ativo'
+      ? 'Este paciente já está vinculado à sua conta.' : 'Solicitação registrada. O paciente poderá aceitar na página inicial do FOCUS+.'
+    statusAdicionarPaciente.textContent = ''
+    trocarTela(formularioAdicionarPaciente, resultadoAdicionarPaciente, document.querySelector('#titulo-resultado-paciente'))
+  } catch (erro) {
+    if (perfilAtual?.id === contaId) statusAdicionarPaciente.textContent = mensagemVinculos(erro)
+  } finally {
+    botao.disabled = false
   }
 })
-
 
 // Estado local de demonstração. Solicitações deverão ser persistidas no backend.
 let consentimentoCamera = false
@@ -1910,26 +2278,48 @@ for (const [tipo, botao] of Object.entries(botoesPedidosPrivacidade)) {
 document.querySelector('#cancelar-privacidade').addEventListener('click', () => dialogPrivacidade.close())
 dialogPrivacidade.addEventListener('close', () => { acaoPrivacidade = null })
 
-document.querySelector('#confirmar-privacidade').addEventListener('click', () => {
+document.querySelector('#confirmar-privacidade').addEventListener('click', async () => {
+  document.querySelector('#status-confirmacao-privacidade').textContent = ''
   const acao = acaoPrivacidade
-  if (!acao) return
+  const botao = document.querySelector('#confirmar-privacidade')
+  if (!acao || !perfilAtual || botao.disabled) return
+  const contaId = perfilAtual.id
+  botao.disabled = true
   if (acao === 'revogar') {
+    interfaceCamera.pararTodas()
+    // A pausa ocorre imediatamente, mesmo que a rede esteja indisponível.
     consentimentoCamera = false
     pararCronometro()
-    formularioTermos.reset()
     botaoAlternarSessao.textContent = 'Retomar monitoramento'
     estadoSessao.textContent = 'Monitoramento interrompido após a revogação do consentimento.'
-    statusPrivacidadeConta.textContent = 'Consentimento revogado nesta demonstração.'
-  } else if (acao === 'autorizar') {
-    consentimentoCamera = true
-    statusPrivacidadeConta.textContent = 'Consentimento autorizado nesta demonstração.'
-  } else if (!pedidosPrivacidade.some((pedido) => pedido.tipo === acao)) {
-    pedidosPrivacidade.push({ tipo: acao, data: new Date().toISOString() })
-    statusPrivacidadeConta.textContent = 'Solicitação registrada nesta demonstração. O processamento depende da integração do serviço.'
+    atualizarPrivacidadeConta()
   }
-  atualizarPrivacidadeConta()
-  dialogPrivacidade.close()
+  try {
+    if (acao === 'revogar' || acao === 'autorizar') {
+      const dados = await registrarConsentimentoCamera(acao === 'autorizar')
+      if (perfilAtual?.id !== contaId) return
+      perfilAtual = { ...perfilAtual, ...dados }
+      consentimentoCamera = dados.consentimento_camera === true
+      formularioTermos.reset()
+      statusPrivacidadeConta.textContent = consentimentoCamera ? 'Consentimento autorizado e salvo na sua conta.' : 'Consentimento revogado e salvo na sua conta.'
+    } else if (!pedidosPrivacidade.some((pedido) => pedido.tipo === acao)) {
+      pedidosPrivacidade.push({ tipo: acao, data: new Date().toISOString() })
+      statusPrivacidadeConta.textContent = 'Solicitação registrada nesta demonstração. O processamento depende da integração do serviço.'
+    }
+    atualizarPrivacidadeConta()
+    dialogPrivacidade.close()
+  } catch {
+    if (perfilAtual?.id === contaId) {
+      const status = document.querySelector('#status-confirmacao-privacidade')
+      status.textContent = acao === 'revogar'
+        ? 'Monitoramento pausado. Não foi possível salvar a revogação na conta. Tente novamente.'
+        : 'Não foi possível salvar sua escolha. Tente novamente.'
+    }
+  } finally {
+    botao.disabled = false
+  }
 })
+
 atualizarPrivacidadeConta()
 
 
@@ -1952,8 +2342,8 @@ function atualizarConfirmacaoRemocao() {
   efetivarRemoverPaciente.disabled = !pacienteParaRemover
   descricaoRemoverPaciente.textContent = pacienteParaRemover
     ? (pacienteParaRemover.ativo
-      ? 'O vínculo com ' + pacienteParaRemover.nome + ' será removido nesta demonstração.'
-      : 'A solicitação pendente de ' + pacienteParaRemover.nome + ' será removida nesta demonstração.')
+      ? 'O vínculo com ' + pacienteParaRemover.nome + ' será removido. As sessões do paciente serão preservadas.'
+      : 'A solicitação pendente de ' + pacienteParaRemover.nome + ' será cancelada.')
     : 'Selecione um paciente para continuar.'
 }
 
@@ -1985,19 +2375,28 @@ dialogRemoverPaciente.addEventListener('close', () => {
   pacientesParaRemocao = []
   formularioRemoverPaciente.reset()
 })
-formularioRemoverPaciente.addEventListener('submit', (evento) => {
+formularioRemoverPaciente.addEventListener('submit', async (evento) => {
   evento.preventDefault()
-  if (!pacienteParaRemover || !formularioRemoverPaciente.reportValidity()) return
-  const indice = pacientesProfissional.indexOf(pacienteParaRemover)
-  if (indice < 0) return
-  const nome = pacienteParaRemover.nome
-  pacientesProfissional.splice(indice, 1)
-  if (pacienteSelecionado === pacienteParaRemover) pacienteSelecionado = null
-  renderizarDashboardProfissional()
-  dialogRemoverPaciente.close()
-  document.querySelector('#status-gerenciar-pacientes').textContent =
-    nome + ' foi removido da lista nesta demonstração.'
+  if (!pacienteParaRemover || !formularioRemoverPaciente.reportValidity() || efetivarRemoverPaciente.disabled) return
+  const paciente = pacienteParaRemover
+  const contaId = perfilAtual?.id
+  efetivarRemoverPaciente.disabled = true
+  const status = document.querySelector('#status-remover-vinculo')
+  status.textContent = 'Removendo vínculo...'
+  try {
+    await removerVinculo(paciente.vinculoId)
+    if (perfilAtual?.id !== contaId) return
+    if (pacienteSelecionado === paciente) pacienteSelecionado = null
+    await carregarDashboardProfissional()
+    dialogRemoverPaciente.close()
+    document.querySelector('#status-gerenciar-pacientes').textContent = 'Vínculo removido. As sessões do paciente foram preservadas.'
+  } catch (erro) {
+    status.textContent = mensagemVinculos(erro)
+  } finally {
+    efetivarRemoverPaciente.disabled = false
+  }
 })
+
 document.addEventListener('click', (evento) => {
   if (!menuGerenciarPacientes.contains(evento.target)) menuGerenciarPacientes.open = false
 })
