@@ -994,3 +994,26 @@ dialog[open]::backdrop {
 .camera-quadro { position: relative; width: 100%; line-height: 0; }
 .camera-quadro .camera-video { height: auto; max-height: none; }
 .camera-pontos { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none; }
+
+/* A calibração usa a área da janela para posicionar seus cinco alvos. */
+.calibracao-visual { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: #f0eadf; color: #33443a; }
+.calibracao-visual::backdrop { background: #0008; }
+.calibracao-instrucoes { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); width: min(90%, 38rem); padding: 1rem; text-align: center; }
+.alvo-calibracao-visual { position: absolute; width: 1.5rem; height: 1.5rem; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 50%; background: #3c786e; box-shadow: 0 0 0 5px #3c786e44; }
+
+.calibracao-visual[data-bs-theme="dark"] { background: #202d26; color: #edf1e8; }
+.calibracao-visual[data-coletando] .calibracao-instrucoes { top: auto; bottom: 1rem; }
+.calibracao-visual[data-coletando] :is(h2, .small, #iniciar-calibracao-visual) { display: none; }
+
+/* Cores e rótulos mantêm as categorias legíveis sem depender somente da cor. */
+.atencao-legenda span::before { content: ''; display: inline-block; width: .8rem; height: .8rem; border-radius: .2rem; margin-right: .4rem; background: #8d7970; }
+.atencao-legenda [data-nivel-atencao="Moderada"]::before { background: #b39a57; }
+.atencao-legenda [data-nivel-atencao="Alta"]::before { background: #4f8077; }
+
+/* Resumo final: cada informação tem rótulo e valor separados e espaço próprio. */
+.sessao-resumo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem 2rem; background: var(--paciente-destaque); }
+.sessao-resumo-item { min-width: 0; display: grid; align-content: start; gap: .45rem; }
+.sessao-resumo-item dt { font-size: .9rem; opacity: .85; }
+.sessao-resumo-item dd { font-size: 1.05rem; overflow-wrap: anywhere; }
+.sessao-resumo-deteccao { grid-column: 1 / -1; border-top: 1px solid var(--paciente-borda, #c9c7b9); padding-top: 1.25rem; }
+@media (min-width: 576px) { .sessao-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

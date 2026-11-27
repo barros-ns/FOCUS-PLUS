@@ -113,7 +113,6 @@
           </div>
           <button class="btn login-entrar rounded-pill w-100" type="submit">Enviar link</button>
           <button id="voltar-login" class="btn btn-link login-link d-block mx-auto mt-2" type="button">Voltar para o login</button>
-          <button class="btn btn-link login-link d-block mx-auto mt-2" type="button" data-abrir-nova-senha>Visualizar formulário de nova senha</button>
           <p id="recuperar-status" class="login-status mt-3 mb-0" role="status"></p>
         </form>
       </section>
@@ -206,6 +205,8 @@
           <button id="ativar-teste-camera" class="btn login-entrar rounded-pill" type="button">Ativar câmera</button>
           <button id="desligar-teste-camera" class="btn paciente-controle rounded-pill" type="button" disabled>Desligar câmera</button>
         </div>
+        <button id="calibrar-direcao-visual" type="button" class="btn paciente-controle rounded-pill d-block mx-auto mb-2">Calibrar direção visual (opcional)</button>
+        <p id="estado-calibracao-visual" class="small text-center" role="status"></p>
         <p id="status-teste-camera" class="small text-center" role="status"></p>
         <p class="small">Confira os itens abaixo na prévia e marque as confirmações. A verificação é manual nesta etapa. O vídeo fica neste dispositivo, sem gravação ou envio de imagens.</p>
 
@@ -311,6 +312,7 @@
           <h2 class="h4">Preparar sessão</h2>
           <p class="mb-3">Responda algumas perguntas antes de começar.</p>
           <button id="comecar-checklist" class="btn login-entrar rounded-pill px-4" type="button">Começar checklist</button>
+              <p id="status-carregamento-checklist" class="small mt-2 mb-0" role="status"></p>
         </article>
 
         <div class="row g-3">
@@ -342,10 +344,10 @@
           <article class="paciente-card mt-3">
             <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
               <h2 class="h5 mb-0">Solicitações de vínculo</h2>
-              <button id="atualizar-vinculos-paciente" class="btn paciente-controle rounded-pill" type="button">Atualizar</button>
+              <button id="atualizar-vinculos-paciente" data-atualizar-vinculos class="btn paciente-controle rounded-pill" type="button">Atualizar</button>
             </div>
-            <p id="status-vinculos-paciente" class="small" role="status"></p>
-            <div id="lista-vinculos-paciente"></div>
+            <p id="status-vinculos-paciente" data-status-vinculos class="small" role="status"></p>
+            <div id="lista-vinculos-paciente" data-lista-vinculos></div>
           </article>
         </div>
         <!-- Preferências de aparência e uso do perfil paciente -->
@@ -464,10 +466,19 @@
             </div>
           </div>
 
+          <article class="paciente-card mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <h2 class="h5 mb-0">Vínculo com o profissional</h2>
+              <button class="btn paciente-controle rounded-pill" type="button" data-atualizar-vinculos>Atualizar vínculo</button>
+            </div>
+            <p class="small">Seu profissional deve solicitar o vínculo usando o e-mail desta conta. Ao aceitar, você permite que ele consulte suas sessões, checklist, check-ins e resumos de detecção facial.</p>
+            <p class="small" role="status" data-status-vinculos></p>
+            <div data-lista-vinculos></div>
+          </article>
           <article class="paciente-card">
             <h2 class="h5 mb-3">Segurança</h2>
             <button class="btn paciente-controle rounded-pill" type="button" data-abrir-nova-senha aria-describedby="ajuda-alterar-senha">Alterar senha</button>
-            <p id="ajuda-alterar-senha" class="small mt-2 mb-0">A alteração será disponibilizada com a autenticação.</p>
+            <p id="ajuda-alterar-senha" class="small mt-2 mb-0">Enviaremos um link ao e-mail da sua conta para confirmar a alteração.</p>
           </article>
           <article id="privacidade-conta" class="paciente-card mt-3" aria-labelledby="titulo-privacidade-conta">
             <h2 id="titulo-privacidade-conta" class="h5">Privacidade e consentimento</h2>
@@ -477,20 +488,22 @@
               <button id="autorizar-consentimento" class="btn paciente-controle rounded-pill" type="button">Autorizar câmera novamente</button>
             </div>
             <h3 class="h6">Seus dados</h3>
-            <p>Solicite uma cópia das suas informações ou a exclusão dos seus dados.</p>
+            <p>Baixe seus dados estruturados em JSON. A exclusão de conta e dados ainda não está disponível nesta versão.</p>
             <div class="d-flex flex-wrap gap-2">
-              <button id="solicitar-exportacao" class="btn paciente-controle rounded-pill" type="button">Solicitar exportação</button>
-              <button id="solicitar-exclusao" class="btn btn-outline-danger rounded-pill" type="button">Solicitar exclusão</button>
+              <button id="solicitar-exportacao" class="btn paciente-controle rounded-pill" type="button">Baixar meus dados</button>
+              <button id="solicitar-exclusao" class="btn btn-outline-danger rounded-pill" type="button" disabled aria-describedby="solicitacoes-privacidade">Exclusão indisponível</button>
             </div>
             <p id="status-privacidade-conta" class="small mt-3 mb-0" role="status"></p>
-            <ul id="solicitacoes-privacidade" class="small mt-3 mb-0"></ul>
+            <p id="solicitacoes-privacidade" class="small mt-3 mb-0"></p>
           </article>
         </section>
 
 
         <!-- Histórico: filtros por período e detalhes das sessões finalizadas -->
         <section id="historico-paciente" aria-labelledby="titulo-meu-historico" hidden>
-          <h1 id="titulo-meu-historico" class="h2 mb-4" tabindex="-1">Meu histórico</h1>
+          <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><h1 id="titulo-meu-historico" class="h2 mb-0" tabindex="-1">Meu histórico</h1>
+            <button id="atualizar-historico-paciente" class="btn paciente-controle rounded-pill" type="button">Atualizar histórico</button></header>
+          <p id="status-carga-historico" class="small" role="status"></p>
           <form id="filtro-historico" class="mb-4">
             <fieldset>
               <legend class="visually-hidden">Período das sessões</legend>
@@ -530,22 +543,22 @@
                 <p class="mb-1">Horário: <strong data-sessao-horario></strong></p>
                 <p class="mb-1">Pausas: <strong data-sessao-pausas></strong></p>
                 <p class="mb-1">Check-ins: <strong data-sessao-checkins>0 registrados</strong></p>
-                <p>Qualidade da câmera no geral: <strong>Indisponível</strong></p>
+                <p>Detecção durante a sessão: <strong data-sessao-deteccao>Análise indisponível</strong></p>
           <!-- Indicadores complementares calculados apenas durante observação válida -->
           <div data-indicadores-historico data-indicadores-visuais class="border-top pt-3 mb-4">
             <h3 class="h6">Indicadores visuais da sessão</h3>
             <dl class="row g-3 mb-0">
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Tempo com olhar direcionado à tela</dt>
+                <dt class="fw-normal small">Direção compatível com a janela (estimativa)</dt>
                 <dd data-indicador-olhar class="h5 mb-0 mt-1">Não medido</dd>
               </div>
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Saídas do enquadramento</dt>
+                <dt class="fw-normal small">Períodos sem rosto ≥2 s</dt>
                 <dd data-indicador-saidas class="h5 mb-0 mt-1">Não medido</dd>
               </div>
             </dl>
             <p class="small mt-3 mb-1">Tempo observado: <strong data-indicador-tempo>Não medido</strong></p>
-            <p class="small mb-0">O percentual considera o tempo com observação válida. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
+            <p class="small mb-0">O percentual considera somente o tempo com direção válida após calibração. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
           </div>
                 <h3 class="h6">Respostas do checklist</h3>
                 <dl class="mb-0" data-sessao-checklist></dl>
@@ -604,7 +617,7 @@
             <p class="mb-0">Como protegemos suas informações</p>
           </header>
 
-          <p class="small">A demonstração ainda não acessa a câmera nem envia registros. Os controles e as proteções descritos abaixo fazem parte da versão em desenvolvimento.</p>
+          <p class="small">A câmera é processada neste dispositivo. Ao finalizar, são enviados os resumos numéricos da sessão, sem imagens ou vídeos. Algumas solicitações de privacidade ainda dependem de integração.</p>
 
           <div class="d-grid gap-3">
             <article class="paciente-card">
@@ -627,11 +640,11 @@
               <h3 class="h6">Apenas seu profissional vê seus dados</h3>
               <p>Somente o profissional de saúde vinculado à sua conta pode acessar suas informações.</p>
               <h3 class="h6">Dados criptografados</h3>
-              <p>A criptografia de ponta a ponta é um requisito a validar na integração.</p>
+              <p>O acesso usa autenticação e permissões no banco. Esta versão não implementa criptografia de ponta a ponta.</p>
               <h3 class="h6">Sem compartilhamento com terceiros</h3>
               <p>Seus dados nunca são vendidos ou compartilhados com terceiros.</p>
               <h3 class="h6">Você controla seus dados</h3>
-              <p class="mb-0">Você pode solicitar a exportação ou exclusão de seus dados a qualquer momento.</p>
+              <p class="mb-0">Você pode baixar seus dados estruturados em Minha conta. A exclusão de conta e dados ainda não está disponível nesta versão.</p>
             </article>
           </div>
         </section>
@@ -675,7 +688,7 @@
           <dl id="resumo-checklist" class="list-group list-group-flush mb-4"></dl>
           <button id="preparar-sessao" class="btn login-entrar rounded-pill w-100" type="button">Preparar sessão</button>
         </section>
-        <!-- Sessão: cronômetro, qualidade da captura e controles -->
+        <!-- Sessão: cronômetro, estado da detecção e controles -->
         <section id="sessao-paciente" class="paciente-card" aria-labelledby="titulo-sessao" hidden>
           <header class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <h1 id="titulo-sessao" class="h4 mb-0" tabindex="-1">Sessão 01</h1>
@@ -694,10 +707,10 @@
             <p id="placeholder-sessao-camera" class="small p-3 mb-0">A câmera será ativada ao iniciar ou retomar.</p>
           </div>
           <p id="deteccao-sessao-camera" class="small text-center" role="status">Detecção facial inativa</p>
-          <p class="small text-center">Vídeo e pontos faciais processados neste dispositivo, sem envio de imagens. Indicadores de olhar ainda não são calculados.</p>
+          <p class="small text-center">Vídeo e pontos faciais processados neste dispositivo, sem envio de imagens. A direção visual é estimada somente após calibração; sem ela, fica não medida.</p>
           <div class="sessao-qualidade rounded-3 p-3 mb-4">
-            <span>Qualidade da captura</span>
-            <strong id="qualidade-captura">Ainda não avaliada</strong>
+            <span>Estado da detecção</span>
+            <strong id="estado-deteccao" role="status">Análise indisponível</strong>
           </div>
 
           <!-- Indicadores complementares calculados apenas durante observação válida -->
@@ -705,18 +718,19 @@
             <h3 class="h6">Indicadores visuais da sessão</h3>
             <dl class="row g-3 mb-0">
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Tempo com olhar direcionado à tela</dt>
+                <dt class="fw-normal small">Direção compatível com a janela (estimativa)</dt>
                 <dd data-indicador-olhar class="h5 mb-0 mt-1">Não medido</dd>
               </div>
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Saídas do enquadramento</dt>
+                <dt class="fw-normal small">Períodos sem rosto ≥2 s</dt>
                 <dd data-indicador-saidas class="h5 mb-0 mt-1">Não medido</dd>
               </div>
             </dl>
             <p class="small mt-3 mb-1">Tempo observado: <strong data-indicador-tempo>Não medido</strong></p>
-            <p class="small mb-0">O percentual considera o tempo com observação válida. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
+            <p class="small mb-0">O percentual considera somente o tempo com direção válida após calibração. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
           </div>
           <p id="estado-sessao" class="small text-center" role="status">Pronta para iniciar. A câmera será ativada ao começar o monitoramento.</p>
+          <button id="calibrar-sessao" type="button" class="btn paciente-controle rounded-pill d-block mx-auto mb-3">Conferir câmera e calibrar direção</button>
           <div class="d-grid d-sm-flex justify-content-sm-center gap-2">
             <button id="alternar-sessao" class="btn login-entrar rounded-pill px-4" type="button">Iniciar monitoramento</button>
             <button id="finalizar-sessao" class="btn paciente-controle rounded-pill px-4" type="button" disabled>Finalizar sessão</button>
@@ -736,26 +750,26 @@
             <p class="mb-0">Seu resumo da sessão está pronto.</p>
           </header>
 
-          <dl class="sessao-qualidade rounded-3 p-3 mb-4 d-grid">
-            <div class="d-flex flex-wrap justify-content-between gap-2">
+          <dl class="sessao-resumo rounded-3 p-3 p-sm-4 mb-4">
+            <div class="sessao-resumo-item">
               <dt class="fw-normal">Duração</dt>
               <dd id="duracao-sessao-finalizada" class="fw-bold mb-0"></dd>
             </div>
-            <div class="d-flex flex-wrap justify-content-between gap-2">
+            <div class="sessao-resumo-item">
               <dt class="fw-normal">Horário</dt>
               <dd id="horario-sessao-finalizada" class="fw-bold mb-0"></dd>
             </div>
-            <div class="d-flex flex-wrap justify-content-between gap-2">
+            <div class="sessao-resumo-item">
               <dt class="fw-normal">Pausas</dt>
               <dd id="pausas-sessao-finalizada" class="fw-bold mb-0"></dd>
             </div>
-            <div class="d-flex flex-wrap justify-content-between gap-2">
+            <div class="sessao-resumo-item">
               <dt class="fw-normal">Check-ins</dt>
               <dd id="checkins-sessao-finalizada" class="fw-bold mb-0">0 registrados</dd>
             </div>
-            <div class="d-flex flex-wrap justify-content-between gap-2">
-              <dt class="fw-normal">Qualidade da câmera no geral</dt>
-              <dd class="fw-bold mb-0">Indisponível</dd>
+            <div class="sessao-resumo-item sessao-resumo-deteccao">
+              <dt class="fw-normal">Detecção durante a sessão</dt>
+              <dd id="estado-deteccao-finalizada" class="fw-bold mb-0">Análise indisponível</dd>
             </div>
           </dl>
 
@@ -764,16 +778,16 @@
             <h3 class="h6">Indicadores visuais da sessão</h3>
             <dl class="row g-3 mb-0">
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Tempo com olhar direcionado à tela</dt>
+                <dt class="fw-normal small">Direção compatível com a janela (estimativa)</dt>
                 <dd data-indicador-olhar class="h5 mb-0 mt-1">Não medido</dd>
               </div>
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Saídas do enquadramento</dt>
+                <dt class="fw-normal small">Períodos sem rosto ≥2 s</dt>
                 <dd data-indicador-saidas class="h5 mb-0 mt-1">Não medido</dd>
               </div>
             </dl>
             <p class="small mt-3 mb-1">Tempo observado: <strong data-indicador-tempo>Não medido</strong></p>
-            <p class="small mb-0">O percentual considera o tempo com observação válida. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
+            <p class="small mb-0">O percentual considera somente o tempo com direção válida após calibração. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
           </div>
           <button id="encerrar-visualizacao-sessao" class="btn login-entrar rounded-pill w-100" type="button">Voltar ao início</button>
         </section>
@@ -821,7 +835,7 @@
           </div>
         </dialog>
         <div id="dashboard-profissional">
-          <p class="small text-body-secondary">Pacientes e sessões são carregados da sua conta. A edição do protocolo e as anotações ainda ficam salvas apenas nesta visita.</p>
+          <p class="small text-body-secondary">Pacientes, sessões e protocolos são carregados da sua conta. Anotações e comentários também são salvos no banco após confirmação.</p>
           <button id="atualizar-dashboard-profissional" class="btn paciente-controle rounded-pill mb-2" type="button">Atualizar dados</button>
           <p id="status-dashboard-profissional" class="small" role="status"></p>
         <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
@@ -911,6 +925,8 @@
                   <h2 class="h5 mb-0">Protocolo de checklist</h2>
                   <button id="editar-protocolo" class="btn paciente-controle rounded-pill" type="button">Editar</button>
                 </header>
+                <p id="status-protocolo-perfil" class="small" role="status"></p>
+                <button id="recarregar-protocolo-perfil" class="btn paciente-controle btn-sm mb-3" type="button">Recarregar protocolo</button>
                 <ol id="perfil-checklist" class="list-unstyled d-grid gap-2"></ol>
                 <button id="perfil-todas-perguntas" class="btn paciente-controle rounded-pill" type="button" aria-expanded="false" aria-controls="perfil-checklist">Ver todas as 7 perguntas</button>
               </article>
@@ -918,6 +934,8 @@
             <div class="col-12 col-md-6">
               <article class="paciente-card h-100">
                 <h2 class="h5 mb-3">Relatórios</h2>
+                <p id="status-carga-anotacoes" class="small" role="status"></p>
+                <button id="recarregar-anotacoes" class="btn paciente-controle btn-sm mb-3" type="button">Atualizar anotações</button>
                 <div class="d-grid gap-2">
                   <button id="abrir-relatorio-semanal" class="btn paciente-controle text-start p-3" type="button"><span class="d-block fw-bold">Relatórios</span>
                     <span class="small">Diário, semanal e mensal</span>
@@ -939,6 +957,8 @@
           <h1 id="titulo-configuracao-protocolo" class="h2" tabindex="-1">Configuração do Protocolo</h1>
           <p id="subtitulo-configuracao-protocolo" class="mb-4"></p>
           <button id="restaurar-protocolo" class="btn paciente-controle rounded-3 mb-3" type="button">Restaurar padrão</button>
+          <button id="recarregar-protocolo" class="btn paciente-controle rounded-3 mb-3" type="button">Recarregar do banco</button>
+          <p class="small">As alterações salvas serão usadas nos próximos checklists. Sessões anteriores mantêm suas perguntas e respostas.</p>
           <div id="lista-protocolo" class="d-grid gap-3"></div>
           <p id="status-protocolo" class="mt-3" role="status"></p>
 
@@ -968,20 +988,20 @@
               </div>
               <form data-formulario hidden>
                 <label class="form-label d-block">Categoria
-                  <input name="categoria" class="form-control mt-1" required>
+                  <input name="categoria" class="form-control mt-1" maxlength="80" required>
                 </label>
                 <label class="form-label d-block">Pergunta
-                  <textarea name="pergunta" class="form-control mt-1" rows="2" required></textarea>
+                  <textarea name="pergunta" class="form-control mt-1" rows="2" maxlength="500" required></textarea>
                 </label>
                 <div class="row g-2 mb-3">
                   <div class="col-12 col-sm-4">
-                    <label class="form-label d-block">Resposta 1<input name="resposta1" class="form-control mt-1" required></label>
+                    <label class="form-label d-block">Resposta 1<input name="resposta1" class="form-control mt-1" maxlength="120" required></label>
                   </div>
                   <div class="col-12 col-sm-4">
-                    <label class="form-label d-block">Resposta 2<input name="resposta2" class="form-control mt-1" required></label>
+                    <label class="form-label d-block">Resposta 2<input name="resposta2" class="form-control mt-1" maxlength="120" required></label>
                   </div>
                   <div class="col-12 col-sm-4">
-                    <label class="form-label d-block">Resposta 3<input name="resposta3" class="form-control mt-1" required></label>
+                    <label class="form-label d-block">Resposta 3<input name="resposta3" class="form-control mt-1" maxlength="120" required></label>
                   </div>
                 </div>
                 <div class="d-flex justify-content-end gap-2">
@@ -1025,8 +1045,8 @@
               <h2 class="h6">Tempo total</h2><p id="relatorio-tempo" class="h3 mb-0"></p>
             </article></div>
             <div class="col-6 col-lg-3"><article class="paciente-card h-100">
-              <h2 class="h6">Atenção média</h2><p class="h3 mb-0">— /10</p>
-              <p class="small mb-0 mt-2">Sem avaliações nesta escala.</p>
+              <h2 class="h6">Atenção nos check-ins</h2><p id="relatorio-atencao-nivel" class="h5 mb-0">Sem registros</p>
+              <p id="relatorio-atencao-origem" class="small mb-0 mt-2">Nível informado pelo paciente.</p>
             </article></div>
             <div class="col-6 col-lg-3"><article class="paciente-card h-100">
               <h2 class="h6">Check-ins registrados</h2><p id="relatorio-checkins" class="h3 mb-0"></p>
@@ -1039,11 +1059,11 @@
             <div id="indicadores-relatorio" data-indicadores-visuais>
               <dl class="row g-3 mb-0">
                 <div class="col-12 col-sm-6">
-                  <dt class="small fw-normal">Tempo com olhar direcionado à tela</dt>
+                  <dt class="small fw-normal">Direção compatível com a janela (estimativa)</dt>
                   <dd data-indicador-olhar class="h4 mb-0">Não medido</dd>
                 </div>
                 <div class="col-12 col-sm-6">
-                  <dt class="small fw-normal">Saídas do enquadramento</dt>
+                  <dt class="small fw-normal">Períodos sem rosto ≥2 s</dt>
                   <dd data-indicador-saidas class="h4 mb-0">Não medido</dd>
                 </div>
               </dl>
@@ -1053,6 +1073,7 @@
           </article>
           <article class="paciente-card mb-3">
             <h2 class="h5">Checklist, check-ins e observação por sessão</h2>
+            <p class="small">Os níveis resumem somente os check-ins das sessões iniciadas no período selecionado. As respostas do checklist permanecem nos detalhes de cada sessão.</p>
             <p id="relatorio-checkins-distribuicao" class="small"></p>
             <p id="relatorio-vazio" role="status"></p>
             <div id="relatorio-comparacao" class="d-grid gap-3"></div>
@@ -1068,8 +1089,8 @@
 
                 <dl class="comparacao-metricas">
                   <div><dt>Duração</dt><dd data-comparacao-duracao></dd></div>
-                  <div><dt>Olhar para a tela</dt><dd data-comparacao-olhar></dd></div>
-                  <div><dt>Saídas do enquadramento</dt><dd data-comparacao-saidas></dd></div>
+                  <div><dt>Direção compatível (estimativa)</dt><dd data-comparacao-olhar></dd></div>
+                  <div><dt>Períodos sem rosto ≥2 s</dt><dd data-comparacao-saidas></dd></div>
                   <div><dt>Check-ins</dt><dd data-comparacao-checkins></dd></div>
                 </dl>
 
@@ -1099,7 +1120,7 @@
             <h2 class="h5">Anotações do Profissional</h2>
             <form id="form-anotacao-semanal">
               <label for="anotacao-semanal" class="visually-hidden">Observações sobre esta semana</label>
-              <textarea id="anotacao-semanal" class="form-control mb-3" rows="4" placeholder="Adicione suas observações sobre esta semana..." required></textarea>
+              <textarea id="anotacao-semanal" maxlength="5000" class="form-control mb-3" rows="4" placeholder="Adicione suas observações sobre esta semana..." required></textarea>
               <div class="d-flex flex-wrap gap-2">
                 <button class="btn login-entrar rounded-pill" type="submit">Salvar anotação</button>
                 <button id="ver-anotacoes-semanais" class="btn paciente-controle rounded-pill" type="button" aria-expanded="false" aria-controls="lista-anotacoes-semanais">Ver todas as anotações</button>
@@ -1127,22 +1148,22 @@
             <p>Horário: <strong id="profissional-sessao-horario"></strong></p>
             <p>Pausas: <strong id="profissional-sessao-pausas"></strong></p>
             <p>Check-ins: <strong id="profissional-sessao-checkins"></strong> registrados</p>
-            <p>Qualidade da câmera no geral: <strong id="profissional-sessao-qualidade"></strong></p>
+            <p>Detecção durante a sessão: <strong id="profissional-sessao-deteccao"></strong></p>
           <!-- Indicadores complementares calculados apenas durante observação válida -->
           <div id="indicadores-profissional" data-indicadores-visuais class="border-top pt-3 mb-4">
             <h3 class="h6">Indicadores visuais da sessão</h3>
             <dl class="row g-3 mb-0">
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Tempo com olhar direcionado à tela</dt>
+                <dt class="fw-normal small">Direção compatível com a janela (estimativa)</dt>
                 <dd data-indicador-olhar class="h5 mb-0 mt-1">Não medido</dd>
               </div>
               <div class="col-12 col-sm-6">
-                <dt class="fw-normal small">Saídas do enquadramento</dt>
+                <dt class="fw-normal small">Períodos sem rosto ≥2 s</dt>
                 <dd data-indicador-saidas class="h5 mb-0 mt-1">Não medido</dd>
               </div>
             </dl>
             <p class="small mt-3 mb-1">Tempo observado: <strong data-indicador-tempo>Não medido</strong></p>
-            <p class="small mb-0">O percentual considera o tempo com observação válida. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
+            <p class="small mb-0">O percentual considera somente o tempo com direção válida após calibração. Interprete estes indicadores junto ao checklist e aos check-ins da sessão.</p>
           </div>
             <h2 class="h5 mt-4">Respostas do checklist</h2>
             <dl id="profissional-sessao-respostas" class="conta-dados mb-0"></dl>
@@ -1152,7 +1173,7 @@
             <h2 class="h5">Comentários da sessão</h2>
             <form id="form-comentario-sessao">
               <label for="comentario-sessao" class="form-label">Adicione suas observações sobre esta sessão</label>
-              <textarea id="comentario-sessao" class="form-control mb-3" rows="3" required></textarea>
+              <textarea id="comentario-sessao" maxlength="5000" class="form-control mb-3" rows="3" required></textarea>
               <button class="btn login-entrar rounded-pill" type="submit">Salvar comentário</button>
             </form>
             <p id="status-comentario-sessao" class="small mt-3" role="status"></p>
@@ -1183,7 +1204,11 @@
           </article>
 
           <article class="paciente-card">
-            <h2 class="h5">Evolução da atenção média</h2>
+            <h2 class="h5">Atenção informada ao longo dos meses</h2>
+            <p class="small">Distribuição de Baixa, Moderada e Alta nos check-ins das sessões iniciadas em cada mês. Cada resposta válida conta uma vez; não há conversão para nota.</p>
+            <div class="atencao-legenda d-flex flex-wrap gap-3 mb-3" aria-label="Legenda dos níveis de atenção">
+              <span data-nivel-atencao="Baixa">Baixa</span><span data-nivel-atencao="Moderada">Moderada</span><span data-nivel-atencao="Alta">Alta</span>
+            </div>
             <div class="mb-3">
               <label class="form-label" for="periodo-evolucao-atencao">Período</label>
               <select id="periodo-evolucao-atencao" class="form-select">
@@ -1276,7 +1301,7 @@
           <article class="paciente-card">
             <h2 class="h5 mb-3">Segurança</h2>
             <button class="btn paciente-controle rounded-pill" type="button" data-abrir-nova-senha aria-describedby="ajuda-senha-profissional">Alterar senha</button>
-            <p id="ajuda-senha-profissional" class="small mt-2 mb-0">A alteração será disponibilizada com a autenticação.</p>
+            <p id="ajuda-senha-profissional" class="small mt-2 mb-0">Enviaremos um link ao e-mail da sua conta para confirmar a alteração.</p>
           </article>
         </section>
 
@@ -1414,7 +1439,7 @@
       <form id="form-nova-senha">
         <div class="mb-3">
           <label class="form-label" for="nova-senha">Nova senha</label>
-          <input id="nova-senha" class="form-control" type="password" autocomplete="new-password" required>
+          <input id="nova-senha" minlength="8" class="form-control" type="password" autocomplete="new-password" required>
         </div>
         <div class="mb-3">
           <label class="form-label" for="confirmar-nova-senha">Confirmar nova senha</label>
@@ -1439,13 +1464,23 @@
           </svg>
         </span>
         <h1 id="titulo-confirmacao-nova-senha" class="h3" tabindex="-1">Nova senha confirmada!</h1>
-        <p>Os campos foram validados com sucesso.</p>
-        <p class="small">A alteração da senha ficará disponível após a integração da autenticação.</p>
+        <p>Sua senha foi alterada no serviço de autenticação.</p>
+        <p class="small">Use a nova senha no próximo acesso.</p>
         <button id="concluir-nova-senha" class="btn login-entrar rounded-pill w-100" type="button">Continuar</button>
       </section>
     </dialog>
 
     
     
-  </body>
+  <dialog id="dialog-calibracao-visual" class="calibracao-visual" aria-labelledby="titulo-calibracao-visual" aria-describedby="mensagem-calibracao-visual">
+  <div class="calibracao-instrucoes">
+    <h2 id="titulo-calibracao-visual" class="h5">Calibração experimental da direção visual</h2>
+    <p id="mensagem-calibracao-visual" role="status"></p>
+    <p class="small">Estima compatibilidade com esta janela; não determina atenção nem a tela usada. Recalibre após mudar câmera, posição ou tamanho da janela.</p>
+    <button id="iniciar-calibracao-visual" type="button" class="btn login-entrar rounded-pill">Iniciar coleta</button>
+    <button id="cancelar-calibracao-visual" type="button" class="btn paciente-controle rounded-pill">Voltar</button>
+  </div>
+  <span id="alvo-calibracao-visual" class="alvo-calibracao-visual" aria-hidden="true" hidden></span>
+</dialog>
+</body>
 </html>

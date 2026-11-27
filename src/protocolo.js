@@ -46,3 +46,23 @@ export function moverPerguntaProtocolo(protocolo, questao, direcao) {
   protocolo.splice(destino, 0, questao)
   return destino
 }
+
+// Validação anterior ao envio. O banco repete essas regras para proteger a API.
+export function validarProtocolo(protocolo) {
+  if (!Array.isArray(protocolo) || protocolo.length < 1 || protocolo.length > 50) throw new Error('O protocolo precisa conter entre 1 e 50 perguntas.')
+  const ids = new Set()
+  const texto = (valor, maximo, nome) => {
+    if (typeof valor !== 'string' || !valor.trim() || [...valor.trim()].length > maximo) throw new Error(nome + ': informe de 1 a ' + maximo + ' caracteres.')
+    return valor.trim()
+  }
+  return protocolo.map((q) => {
+    if (!q || typeof q !== 'object' || typeof q.ativa !== 'boolean' || typeof q.personalizada !== 'boolean') throw new Error('Configuração de pergunta inválida.')
+    const id = texto(q.id, 80, 'Identificador')
+    if (ids.has(id)) throw new Error('As perguntas precisam ter identificadores diferentes.')
+    ids.add(id)
+    if (!Array.isArray(q.respostas) || q.respostas.length !== 3) throw new Error('Cada pergunta precisa de três respostas.')
+    const respostas = q.respostas.map((r) => texto(r, 120, 'Resposta'))
+    if (new Set(respostas.map((r) => r.toLowerCase())).size !== 3) throw new Error('As três respostas precisam ser diferentes.')
+    return { id, categoria: texto(q.categoria, 80, 'Categoria'), pergunta: texto(q.pergunta, 500, 'Pergunta'), respostas, ativa: q.ativa, personalizada: q.personalizada }
+  })
+}

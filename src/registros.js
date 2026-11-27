@@ -34,17 +34,22 @@ export async function salvarSessao(registro) {
   throw error
 }
 
-export async function listarSessoesPaciente(pacienteId) {
-  const { data, error } = await supabase
-    .from('sessoes')
-    .select()
-    .eq('paciente_id', pacienteId)
-    .order('inicio', { ascending: false })
-
-  if (error) throw error
-
-  return data
+export async function listarSessoesPaciente() {
+  const { data: dadosAuth, error: erroAuth } = await supabase.auth.getUser()
+  if (erroAuth) throw erroAuth
+  if (!dadosAuth.user) throw new Error('Entre novamente para acessar seu histórico.')
+  const registros = []
+  for (let inicio = 0; ; inicio += 1000) {
+    const { data, error } = await supabase.from('sessoes').select('*')
+      .eq('paciente_id', dadosAuth.user.id)
+      .order('inicio', { ascending: false }).order('id', { ascending: false })
+      .range(inicio, inicio + 999)
+    if (error) throw error
+    registros.push(...data)
+    if (data.length < 1000) return registros
+  }
 }
+
 // O card inicial consulta somente a última sessão da conta autenticada.
 export async function buscarUltimaSessaoPaciente() {
   const { data: dadosAuth, error: erroAuth } = await supabase.auth.getUser()

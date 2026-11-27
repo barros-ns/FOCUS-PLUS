@@ -3,6 +3,8 @@ const criarWorkerPadrao = () => new Worker(new URL('./mediapipe.worker.js', impo
 // Esta etapa desenha landmarks e informa detecção. Não calcula atenção ou olhar.
 export function criarMonitoramento({
   video, canvas, status,
+  aoResultado = () => {},
+  aoEstado = () => {},
   criarWorker = criarWorkerPadrao,
   criarImagem = (origem) => createImageBitmap(origem),
   agendar = (callback) => requestAnimationFrame(callback),
@@ -22,6 +24,7 @@ export function criarMonitoramento({
 
   function escrever(mensagem) {
     if (status.textContent !== mensagem) status.textContent = mensagem
+    aoEstado(mensagem)
   }
   function limpar() {
     contexto?.clearRect(0, 0, canvas.width, canvas.height)
@@ -104,6 +107,7 @@ export function criarMonitoramento({
           ocupado = false
           desenhar(data.pontos)
           escrever(data.pontos.length ? 'Rosto detectado' : 'Rosto não detectado')
+          aoResultado({ rostoDetectado: data.pontos.length > 0, instanteMs: data.tempo, sinais: data.sinais ?? null })
         } else if (data.tipo === 'erro') {
           parar(data.mensagem)
         }

@@ -1,3 +1,4 @@
+import { extrairSinaisVisuais } from './sinais-visuais.js'
 import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision'
 
 let detector = null
@@ -21,7 +22,9 @@ self.onmessage = async ({ data }) => {
     try {
       if (!detector) throw new Error('Modelo indisponível')
       const resultado = detector.detectForVideo(data.imagem, data.tempo)
-      self.postMessage({ tipo: 'resultado', pontos: resultado.faceLandmarks[0] ?? [] })
+      const pontos = resultado.faceLandmarks[0] ?? []
+      self.postMessage({ tipo: 'resultado', pontos, tempo: data.tempo,
+        sinais: extrairSinaisVisuais(pontos, data.imagem.width, data.imagem.height) })
     } catch {
       self.postMessage({ tipo: 'erro', mensagem: 'A detecção facial foi interrompida. Pause e retome a câmera para tentar novamente.' })
     } finally {

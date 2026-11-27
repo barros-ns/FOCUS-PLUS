@@ -2,14 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { criarMonitoramento } from '../src/monitoramento.js'
 
-function ambiente(criarImagem = async () => ({ close() {} })) {
+function ambiente(criarImagem = async () => ({ close() {} }), aoResultado = () => {}) {
   const workers = [], agenda = new Map(), arcos = []
   const contexto = { clearRect() {}, beginPath() {}, moveTo() {}, arc(...args) { arcos.push(args) }, fill() {} }
   const video = { paused: false, readyState: 2, videoWidth: 640, videoHeight: 480, currentTime: 1 }
   const canvas = { width: 0, height: 0, hidden: true, getContext: () => contexto }
   const status = { textContent: '' }
   let tempo = 100, id = 0
-  const monitor = criarMonitoramento({ video, canvas, status, criarImagem,
+  const monitor = criarMonitoramento({ video, canvas, status, criarImagem, aoResultado,
     criarWorker: () => {
       const worker = { mensagens: [], terminou: false, postMessage(dados) { this.mensagens.push(dados) }, terminate() { this.terminou = true }, emitir(dados) { this.onmessage({ data: dados }) } }
       workers.push(worker)
@@ -127,4 +127,16 @@ test('retomar cria novo worker e não reaproveita callbacks antigos', () => {
   a.workers[1].emitir({ tipo: 'pronto' })
   assert.equal(a.agenda.size, 1)
   a.monitor.parar()
+})
+
+test('notifica estado, instante e sinais sem repassar landmarks e sem callbacks após parar', () => {
+  const amostras = []
+  const a = ambiente(undefined, (valor) => amostras.push(valor))
+  a.monitor.iniciar()
+  const w = a.workers[0]
+  w.emitir({ tipo: 'resultado', pontos: [{ x: 0.5, y: 0.5 }], tempo: 100, sinais: { x: .5 } })
+  w.emitir({ tipo: 'resultado', pontos: [], tempo: 200 })
+  a.monitor.parar()
+  w.emitir({ tipo: 'resultado', pontos: [] })
+  assert.deepEqual(amostras, [{ rostoDetectado: true, instanteMs: 100, sinais: { x: .5 } }, { rostoDetectado: false, instanteMs: 200, sinais: null }])
 })

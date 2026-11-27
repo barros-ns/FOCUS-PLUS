@@ -20,7 +20,7 @@ before(async () => {
     grant usage on schema auth to anon, authenticated;
     grant execute on function auth.uid() to anon, authenticated;
     create table public.perfis(id uuid primary key references auth.users(id), nome text, tipo text);
-    create table public.sessoes(id uuid primary key default gen_random_uuid(), paciente_id uuid references public.perfis(id), inicio timestamptz);
+    create table public.sessoes(id uuid primary key default gen_random_uuid(), paciente_id uuid references public.perfis(id), inicio timestamptz, indicadores_visuais jsonb);
     alter table public.perfis enable row level security;
     alter table public.sessoes enable row level security;
     grant select on public.perfis, public.sessoes to authenticated;
@@ -39,7 +39,7 @@ before(async () => {
   await db.exec(sql)
   await db.exec(sql) // Também verifica a reaplicação pelo SQL Editor.
 })
-beforeEach(async () => { await db.exec('delete from public.vinculos') })
+beforeEach(async () => { await db.exec('delete from public.vinculos; update public.sessoes set indicadores_visuais = null') })
 after(async () => { await db?.close() })
 
 async function como(id, sql, parametros = [], role = 'authenticated') {
@@ -116,4 +116,14 @@ test('usuário não consegue ativar um vínculo diretamente nem mudar seu tipo',
 })
 test('conta sem perfil de paciente não pode ser vinculada', async () => {
   await assert.rejects(() => como(profissional, 'select * from public.solicitar_vinculo($1,$2)', ['pro2@example.com', 'Outro']), /já cadastrado/)
+})
+
+test('JSON da detecção persiste no PostgreSQL e só aparece para a conta autorizada', async () => {
+  const indicadores = { mediapipe: { versao: 1, motor: 'MediaPipe Face Landmarker', quadrosAnalisados: 10, quadrosComRosto: 7, quadrosSemRosto: 3 } }
+  await db.query('update public.sessoes set indicadores_visuais=$1::jsonb where paciente_id=$2', [JSON.stringify(indicadores), paciente])
+  await aceitar(await solicitar())
+  const registro = (await como(profissional, 'select indicadores_visuais from public.sessoes where paciente_id=$1', [paciente])).rows[0]
+  assert.deepEqual(registro.indicadores_visuais, indicadores)
+  assert.equal((await como(outroProfissional, 'select * from public.sessoes where paciente_id=$1', [paciente])).rows.length, 0)
+  assert.deepEqual((await como(paciente, 'select indicadores_visuais from public.sessoes')).rows[0].indicadores_visuais, indicadores)
 })

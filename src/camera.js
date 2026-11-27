@@ -69,7 +69,8 @@ export function criarCamera(video, {
     if (!mediaDevices?.enumerateDevices) return []
     return (await mediaDevices.enumerateDevices()).filter((item) => item.kind === 'videoinput')
   }
-  return { iniciar, parar, estaAtiva, listarDispositivos }
+  return { iniciar, parar, estaAtiva, listarDispositivos,
+    obterDispositivo: () => stream?.getVideoTracks()[0]?.getSettings?.().deviceId ?? '' }
 }
 
 export function mensagemErroCamera(erro) {

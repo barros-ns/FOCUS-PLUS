@@ -1,8 +1,9 @@
+import { criarCalibracaoVisual } from './calibracao-visual.js'
 import { criarCamera, mensagemErroCamera } from './camera.js'
 import { criarMonitoramento } from './monitoramento.js'
 
-// Liga captura e landmarks às telas. Não classifica atenção, postura, olhar ou iluminação.
-export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
+// Liga captura e landmarks às telas. Estima direção apenas com referência calibrada; não classifica atenção ou emoção.
+export function criarInterfaceCamera({ podeUsar, aoInterromperSessao, aoResultadoSessao = () => {} }) {
   const videoTeste = document.querySelector('#video-teste-camera')
   const videoSessao = document.querySelector('#video-sessao-camera')
   const estadoTeste = document.querySelector('#status-teste-camera')
@@ -15,9 +16,19 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
   let testando = false
 
   const monitorTeste = criarMonitoramento({ video: videoTeste,
-    canvas: document.querySelector('#pontos-teste-camera'), status: document.querySelector('#deteccao-teste-camera') })
+    canvas: document.querySelector('#pontos-teste-camera'), status: document.querySelector('#deteccao-teste-camera'),
+    aoResultado: ({ sinais, instanteMs }) => {
+      if (!document.hidden && Number.isFinite(instanteMs) && performance.now() - instanteMs <= 1000) calibracao.receber(sinais)
+    } })
   const monitorSessao = criarMonitoramento({ video: videoSessao,
-    canvas: document.querySelector('#pontos-sessao-camera'), status: document.querySelector('#deteccao-sessao-camera') })
+    canvas: document.querySelector('#pontos-sessao-camera'), status: document.querySelector('#deteccao-sessao-camera'),
+    aoEstado: (mensagem) => {
+      const estados = { 'Rosto detectado': 'Rosto detectado', 'Rosto não detectado': 'Sem rosto detectado' }
+      document.querySelector('#estado-deteccao').textContent = estados[mensagem] ?? 'Análise indisponível'
+      // Carregamento e falhas preservam a explicação detalhada abaixo do estado.
+      document.querySelector('#deteccao-sessao-camera').hidden = Boolean(estados[mensagem]) || mensagem === 'Detecção facial inativa'
+    },
+    aoResultado: (amostra) => aoResultadoSessao({ ...amostra, direcao: calibracao.classificar(amostra.sinais) }) })
 
   const cameraTeste = criarCamera(videoTeste, { aoInterromper: () => {
     monitorTeste.parar()
@@ -29,6 +40,20 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
     atualizarSessao()
     aoInterromperSessao()
   } })
+
+  // Device ID só em memória, para invalidar a referência ao trocar a câmera.
+  let dispositivoAtual = ''
+  const calibracao = criarCalibracaoVisual({
+    contexto: () => ({ dispositivo: dispositivoAtual,
+      telas: document.querySelector('#telas-configuracoes-paciente').value, largura: window.innerWidth, altura: window.innerHeight }),
+    cameraAtiva: () => cameraTeste.estaAtiva(),
+  })
+  function conferirDispositivo(camera) {
+    const dispositivo = camera.obterDispositivo()
+    if (dispositivo !== dispositivoAtual) { dispositivoAtual = dispositivo; calibracao.limpar() }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) calibracao.cancelar() })
+  document.querySelector('#telas-configuracoes-paciente').addEventListener('change', () => calibracao.limpar())
 
   function atualizarTeste() {
     const ativa = cameraTeste.estaAtiva()
@@ -77,6 +102,7 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
   }
 
   for (const seletor of seletores) seletor.addEventListener('change', () => {
+    calibracao.limpar()
     preferida = seletor.value
     for (const outro of seletores) outro.value = preferida
     monitorTeste.parar()
@@ -103,6 +129,7 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
       if (ativa && !podeUsar()) cameraTeste.parar()
       atualizarTeste()
       if (cameraTeste.estaAtiva()) {
+        conferirDispositivo(cameraTeste)
         monitorTeste.iniciar()
         estadoTeste.textContent = 'Câmera ativa. Confira a prévia e confirme os três itens abaixo.'
         await atualizarDispositivos()
@@ -117,6 +144,7 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
     }
   })
   desligarTeste.addEventListener('click', () => {
+    calibracao.cancelar()
     monitorTeste.parar()
     cameraTeste.parar()
     atualizarTeste()
@@ -124,6 +152,7 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
   })
 
   function pararTeste() {
+    calibracao.cancelar()
     monitorTeste.parar()
     cameraTeste.parar()
     atualizarTeste()
@@ -143,22 +172,25 @@ export function criarInterfaceCamera({ podeUsar, aoInterromperSessao }) {
     if (ativa && !podeUsar()) { pararSessao(); return false }
     atualizarSessao()
     if (ativa) {
+      conferirDispositivo(cameraSessao)
       monitorSessao.iniciar()
       void atualizarDispositivos()
     }
     return ativa
   }
   function limparPreferencia() {
+    calibracao.limpar()
     pararTodas()
     preferida = ''
     for (const seletor of seletores) seletor.value = ''
   }
   document.querySelector('#form-configuracoes-paciente').addEventListener('reset', () => {
+    calibracao.limpar()
     preferida = ''
     for (const seletor of seletores) seletor.value = ''
   })
   atualizarTeste()
   atualizarSessao()
-  return { iniciarSessao, pararSessao, pararTeste, pararTodas, limparPreferencia, atualizarDispositivos,
+  return { obterReferenciaVisual: () => calibracao.obterReferencia(), iniciarSessao, pararSessao, pararTeste, pararTodas, limparPreferencia, atualizarDispositivos,
     testePronto: () => cameraTeste.estaAtiva() && confirmar.every((campo) => campo.checked) }
 }
